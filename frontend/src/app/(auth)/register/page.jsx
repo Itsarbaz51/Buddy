@@ -416,32 +416,29 @@ function RegistrationProgress({ currentStep }) {
             >
               {index < steps.length - 1 && (
                 <div
-                  className={`absolute left-1/2 top-4 h-0.5 w-full ${
-                    isCompleted ? "bg-green-500" : "bg-slate-200"
-                  }`}
+                  className={`absolute left-1/2 top-4 h-0.5 w-full ${isCompleted ? "bg-green-500" : "bg-slate-200"
+                    }`}
                 />
               )}
 
               <div
-                className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full border-2 sm:h-10 sm:w-10 ${
-                  isCompleted
-                    ? "border-green-500 bg-green-500 text-white"
-                    : isCurrent
-                      ? "border-blue-600 bg-blue-600 text-white shadow-md"
-                      : "border-slate-200 bg-white text-slate-400"
-                }`}
+                className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full border-2 sm:h-10 sm:w-10 ${isCompleted
+                  ? "border-green-500 bg-green-500 text-white"
+                  : isCurrent
+                    ? "border-blue-600 bg-blue-600 text-white shadow-md"
+                    : "border-slate-200 bg-white text-slate-400"
+                  }`}
               >
                 {isCompleted ? <CheckCircle2 size={17} /> : <Icon size={17} />}
               </div>
 
               <span
-                className={`mt-2 text-center text-xs font-semibold ${
-                  isCompleted
-                    ? "text-green-600"
-                    : isCurrent
-                      ? "text-blue-600"
-                      : "text-slate-400"
-                }`}
+                className={`mt-2 text-center text-xs font-semibold ${isCompleted
+                  ? "text-green-600"
+                  : isCurrent
+                    ? "text-blue-600"
+                    : "text-slate-400"
+                  }`}
               >
                 {step.title}
               </span>
@@ -581,13 +578,12 @@ function OtpBottomSheet({
               {Array.from({ length: 6 }, (_, index) => (
                 <div
                   key={index}
-                  className={`flex h-14 min-w-0 items-center justify-center rounded-xl border-2 text-xl font-extrabold transition sm:h-16 sm:text-2xl ${
-                    otp[index]
-                      ? "border-blue-500 bg-blue-50 text-blue-700"
-                      : index === otp.length
-                        ? "border-blue-500 bg-white ring-4 ring-blue-500/10"
-                        : "border-slate-200 bg-slate-50 text-slate-400"
-                  }`}
+                  className={`flex h-14 min-w-0 items-center justify-center rounded-xl border-2 text-xl font-extrabold transition sm:h-16 sm:text-2xl ${otp[index]
+                    ? "border-blue-500 bg-blue-50 text-blue-700"
+                    : index === otp.length
+                      ? "border-blue-500 bg-white ring-4 ring-blue-500/10"
+                      : "border-slate-200 bg-slate-50 text-slate-400"
+                    }`}
                 >
                   {otp[index] || (index === otp.length ? "|" : "")}
                 </div>
@@ -872,6 +868,8 @@ export default function RegisterPage() {
     ...INITIAL_FORM_DATA,
   });
 
+  const [maximumBirthDate, setMaximumBirthDate] = useState("");
+
   const [locationLoading, setLocationLoading] = useState(true);
   const [locationMessage, setLocationMessage] = useState("");
 
@@ -961,6 +959,12 @@ export default function RegisterPage() {
   const hasLocation =
     formData.latitude !== "" &&
     formData.longitude !== "";
+
+  // ==================== MAXIMUM BIRTH DATE ====================
+
+  useEffect(() => {
+    setMaximumBirthDate(getMaximumBirthDate());
+  }, []);
 
   // ============================================================
   // AUTOMATIC GPS LOCATION ON PAGE OPEN
@@ -1607,7 +1611,7 @@ export default function RegisterPage() {
 
       toast.success(
         response?.message ||
-          "OTP sent successfully. Please check your email."
+        "OTP sent successfully. Please check your email."
       );
     } catch (error) {
       toast.error(
@@ -1764,7 +1768,7 @@ export default function RegisterPage() {
 
       toast.success(
         response?.message ||
-          "A new OTP has been sent to your email."
+        "A new OTP has been sent to your email."
       );
     } catch (error) {
       toast.error(
@@ -2009,7 +2013,7 @@ export default function RegisterPage() {
                       icon={CalendarDays}
                       value={formData.dateOfBirth}
                       onChange={handleChange}
-                      max={getMaximumBirthDate()}
+                      max={maximumBirthDate || undefined}
                     />
 
                     <SelectField
@@ -2115,13 +2119,12 @@ export default function RegisterPage() {
 
                   <div
                     role="status"
-                    className={`mb-4 rounded-2xl border p-4 ${
-                      locationLoading
-                        ? "border-blue-100 bg-blue-50"
-                        : hasLocation
-                          ? "border-green-100 bg-green-50"
-                          : "border-red-100 bg-red-50"
-                    }`}
+                    className={`mb-4 rounded-2xl border p-4 ${locationLoading
+                      ? "border-blue-100 bg-blue-50"
+                      : hasLocation
+                        ? "border-green-100 bg-green-50"
+                        : "border-red-100 bg-red-50"
+                      }`}
                   >
                     <div className="flex items-start gap-3">
 

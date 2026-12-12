@@ -14,7 +14,7 @@ import { useCurrentUser } from "@/hooks/useAuth";
 
 const SocketContext = createContext(null);
 
-const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL;
+const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || "https://apibuddy.axentralabs.in";
 
 export default function SocketProvider({ children }) {
   const queryClient = useQueryClient();

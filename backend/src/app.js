@@ -36,7 +36,7 @@ app.use(cookieParser());
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
-    message: "Token Management API is running",
+    message: "Buddy API is running",
     timestamp: new Date().toISOString(),
   });
 });
