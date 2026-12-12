@@ -19,6 +19,7 @@ import * as Location from "expo-location";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import apiClient, { getErrorMessage } from "../../lib/apiClient";
 import { COLORS, SHADOWS } from "../../theme/colors";
+import DateTimePicker from "@react-native-community/datetimepicker";
 
 const GENDERS = [
   { label: "Male", value: "MALE" },
@@ -55,11 +56,17 @@ export default function RegisterScreen({ navigation }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [locating, setLocating] = useState(false);
 
+  const [showDobPicker, setShowDobPicker] = useState(false);
+
+  const [dobDate, setDobDate] = useState(new Date(2000, 0, 1));
+  const [showPassword, setShowPassword] = useState(false);
+
   useEffect(() => {
     apiClient
       .get("/locations/states")
       .then((res) => {
-        const list = res?.data?.data?.states || res?.data?.states || res?.data?.data || [];
+        const list =
+          res?.data?.data?.states || res?.data?.states || res?.data?.data || [];
         setStatesList(Array.isArray(list) ? list : []);
       })
       .catch(() => {});
@@ -73,7 +80,8 @@ export default function RegisterScreen({ navigation }) {
     apiClient
       .get("/locations/cities", { params: { state: selectedState } })
       .then((res) => {
-        const list = res?.data?.data?.cities || res?.data?.cities || res?.data?.data || [];
+        const list =
+          res?.data?.data?.cities || res?.data?.cities || res?.data?.data || [];
         setCitiesList(Array.isArray(list) ? list : []);
       })
       .catch(() => setCitiesList([]));
@@ -95,19 +103,169 @@ export default function RegisterScreen({ navigation }) {
     }
   };
 
+  const pickSelfie = async () => {
+    try {
+      // Request camera permission
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          "Camera Permission Required",
+          "Please allow camera access to capture your ID selfie.",
+        );
+        return;
+      }
+
+      // Open front camera
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        cameraType: "front",
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets?.[0]) {
+        setVerificationSelfie(result.assets[0]);
+      }
+    } catch (error) {
+      Alert.alert(
+        "Camera Error",
+        error?.message || "Could not open front camera.",
+      );
+    }
+  };
+
   const detectLocation = async () => {
     try {
       setLocating(true);
+
       const { status } = await Location.requestForegroundPermissionsAsync();
+
       if (status !== "granted") {
         Alert.alert("Permission denied", "Location permission is required.");
         return;
       }
-      const pos = await Location.getCurrentPositionAsync({});
-      setLatitude(String(pos.coords.latitude.toFixed(6)));
-      setLongitude(String(pos.coords.longitude.toFixed(6)));
+
+      // 1. Get GPS coordinates
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+
+      setLatitude(lat.toFixed(6));
+      setLongitude(lng.toFixed(6));
+
+      // 2. Reverse geocoding
+      const addresses = await Location.reverseGeocodeAsync({
+        latitude: lat,
+        longitude: lng,
+      });
+
+      if (!addresses || addresses.length === 0) {
+        Alert.alert(
+          "Address Not Found",
+          "GPS location found, but address could not be detected.",
+        );
+        return;
+      }
+
+      const address = addresses[0];
+
+      // State and city from GPS address
+      const detectedState = address.region || "";
+      const detectedCity =
+        address.city ||
+        address.subregion ||
+        address.district ||
+        address.name ||
+        "";
+
+      if (!detectedState) {
+        Alert.alert(
+          "State Not Found",
+          "Could not detect your state. Please select it manually.",
+        );
+        return;
+      }
+
+      // 3. Get states list if not already loaded
+      let availableStates = statesList;
+
+      if (!availableStates.length) {
+        const stateRes = await apiClient.get("/locations/states");
+
+        const list =
+          stateRes?.data?.data?.states ||
+          stateRes?.data?.states ||
+          stateRes?.data?.data ||
+          [];
+
+        availableStates = Array.isArray(list) ? list : [];
+        setStatesList(availableStates);
+      }
+
+      const normalize = (value) =>
+        String(value || "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, "");
+
+      const stateName = availableStates
+        .map((item) => (typeof item === "string" ? item : item?.name || ""))
+        .find((name) => normalize(name) === normalize(detectedState));
+
+      if (!stateName) {
+        Alert.alert(
+          "State Not Matched",
+          `Detected state: ${detectedState}. Please select your state manually.`,
+        );
+        return;
+      }
+
+      // 4. Automatically select state
+      setSelectedState(stateName);
+      setSelectedCity("");
+
+      // 5. Fetch cities according to selected state
+      const cityRes = await apiClient.get("/locations/cities", {
+        params: { state: stateName },
+      });
+
+      const cityList =
+        cityRes?.data?.data?.cities ||
+        cityRes?.data?.cities ||
+        cityRes?.data?.data ||
+        [];
+
+      const validCities = Array.isArray(cityList) ? cityList : [];
+
+      setCitiesList(validCities);
+
+      // 6. Match detected city with API city list
+      const cityName = validCities
+        .map((item) => (typeof item === "string" ? item : item?.name || ""))
+        .find((name) => normalize(name) === normalize(detectedCity));
+
+      if (cityName) {
+        setSelectedCity(cityName);
+
+        Alert.alert(
+          "Location Detected",
+          `State: ${stateName}\nCity: ${cityName}`,
+        );
+      } else {
+        Alert.alert(
+          "Location Detected",
+          `State: ${stateName}\nDetected city: ${detectedCity || "Not available"}\n\nPlease select your city manually.`,
+        );
+      }
     } catch (err) {
-      Alert.alert("Location Error", err?.message || "Could not get GPS coordinates.");
+      Alert.alert(
+        "Location Error",
+        err?.message || "Could not detect your location.",
+      );
     } finally {
       setLocating(false);
     }
@@ -116,8 +274,17 @@ export default function RegisterScreen({ navigation }) {
   const handleRegister = async () => {
     if (isSubmitting) return;
 
-    if (!firstName.trim() || !lastName.trim() || !email.trim() || !mobileNumber.trim() || !password) {
-      Alert.alert("Missing Fields", "Please fill in all personal and contact fields.");
+    if (
+      !firstName.trim() ||
+      !lastName.trim() ||
+      !email.trim() ||
+      !mobileNumber.trim() ||
+      !password
+    ) {
+      Alert.alert(
+        "Missing Fields",
+        "Please fill in all personal and contact fields.",
+      );
       return;
     }
     if (!selectedState || !selectedCity) {
@@ -162,7 +329,10 @@ export default function RegisterScreen({ navigation }) {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
-      Alert.alert("OTP Sent", "A 6-digit verification OTP has been sent to your email.");
+      Alert.alert(
+        "OTP Sent",
+        "A 6-digit verification OTP has been sent to your email.",
+      );
       setStep("OTP");
     } catch (error) {
       Alert.alert("Registration Failed", getErrorMessage(error));
@@ -206,15 +376,22 @@ export default function RegisterScreen({ navigation }) {
   const rawItems = pickerType === "STATE" ? statesList : citiesList;
   const filteredItems = rawItems
     .map((item) => (typeof item === "string" ? item : item?.name || ""))
-    .filter((name) => name.toLowerCase().includes(pickerSearch.trim().toLowerCase()));
+    .filter((name) =>
+      name.toLowerCase().includes(pickerSearch.trim().toLowerCase()),
+    );
 
   return (
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={[styles.topBar, { paddingTop: Math.max(insets.top + 8, 18) }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+      <View
+        style={[styles.topBar, { paddingTop: Math.max(insets.top + 8, 18) }]}
+      >
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+        >
           <Ionicons name="arrow-back" size={20} color={COLORS.text} />
         </TouchableOpacity>
         <Text style={styles.topTitle}>
@@ -223,7 +400,10 @@ export default function RegisterScreen({ navigation }) {
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 28 }]}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingBottom: insets.bottom + 28 },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         {step === "OTP" ? (
@@ -304,21 +484,86 @@ export default function RegisterScreen({ navigation }) {
             />
 
             <Text style={styles.label}>Password (min 8 chars)</Text>
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Create a strong password"
-              secureTextEntry
-            />
 
-            <Text style={styles.label}>Date of Birth (YYYY-MM-DD, 18+)</Text>
-            <TextInput
+            <View style={styles.passwordContainer}>
+              <TextInput
+                style={styles.passwordInput}
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Create a strong password"
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+              />
+
+              <TouchableOpacity
+                onPress={() => setShowPassword(!showPassword)}
+                style={styles.passwordEye}
+              >
+                <Ionicons
+                  name={showPassword ? "eye-off-outline" : "eye-outline"}
+                  size={21}
+                  color={COLORS.textSecondary}
+                />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.label}>Date of Birth (18+)</Text>
+
+            <TouchableOpacity
               style={styles.input}
-              value={dateOfBirth}
-              onChangeText={setDateOfBirth}
-              placeholder="YYYY-MM-DD"
-            />
+              onPress={() => setShowDobPicker(true)}
+            >
+              <Text
+                style={{
+                  fontSize: 14,
+                  color: dateOfBirth ? COLORS.text : COLORS.textMuted,
+                  lineHeight: 44,
+                }}
+              >
+                {dateOfBirth || "Select Date of Birth"}
+              </Text>
+
+              <Ionicons
+                name="calendar-outline"
+                size={20}
+                color={COLORS.primary}
+                style={{
+                  position: "absolute",
+                  right: 12,
+                  top: 13,
+                }}
+              />
+            </TouchableOpacity>
+
+            {showDobPicker && (
+              <DateTimePicker
+                value={dobDate}
+                mode="date"
+                display={Platform.OS === "ios" ? "spinner" : "default"}
+                maximumDate={
+                  new Date(
+                    new Date().getFullYear() - 18,
+                    new Date().getMonth(),
+                    new Date().getDate(),
+                  )
+                }
+                onChange={(event, selectedDate) => {
+                  setShowDobPicker(false);
+
+                  if (event.type === "set" && selectedDate) {
+                    setDobDate(selectedDate);
+
+                    const formattedDate = [
+                      selectedDate.getFullYear(),
+                      String(selectedDate.getMonth() + 1).padStart(2, "0"),
+                      String(selectedDate.getDate()).padStart(2, "0"),
+                    ].join("-");
+
+                    setDateOfBirth(formattedDate);
+                  }
+                }}
+              />
+            )}
 
             <Text style={styles.label}>Gender</Text>
             <View style={styles.chipGrid}>
@@ -328,14 +573,21 @@ export default function RegisterScreen({ navigation }) {
                   onPress={() => setGender(g.value)}
                   style={[styles.chip, gender === g.value && styles.chipActive]}
                 >
-                  <Text style={[styles.chipText, gender === g.value && styles.chipTextActive]}>
+                  <Text
+                    style={[
+                      styles.chipText,
+                      gender === g.value && styles.chipTextActive,
+                    ]}
+                  >
                     {g.label}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
 
-            <Text style={[styles.sectionTitle, { marginTop: 18 }]}>Location</Text>
+            <Text style={[styles.sectionTitle, { marginTop: 18 }]}>
+              Location
+            </Text>
             <View style={styles.row2}>
               <TouchableOpacity
                 onPress={() => {
@@ -344,10 +596,18 @@ export default function RegisterScreen({ navigation }) {
                 }}
                 style={[styles.selectBox, styles.half]}
               >
-                <Text style={selectedState ? styles.selectVal : styles.selectPlaceholder}>
+                <Text
+                  style={
+                    selectedState ? styles.selectVal : styles.selectPlaceholder
+                  }
+                >
                   {selectedState || "Select State"}
                 </Text>
-                <Ionicons name="chevron-down" size={16} color={COLORS.textSecondary} />
+                <Ionicons
+                  name="chevron-down"
+                  size={16}
+                  color={COLORS.textSecondary}
+                />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -356,12 +616,24 @@ export default function RegisterScreen({ navigation }) {
                   setPickerSearch("");
                   setPickerType("CITY");
                 }}
-                style={[styles.selectBox, styles.half, !selectedState && { opacity: 0.5 }]}
+                style={[
+                  styles.selectBox,
+                  styles.half,
+                  !selectedState && { opacity: 0.5 },
+                ]}
               >
-                <Text style={selectedCity ? styles.selectVal : styles.selectPlaceholder}>
+                <Text
+                  style={
+                    selectedCity ? styles.selectVal : styles.selectPlaceholder
+                  }
+                >
                   {selectedCity || "Select City"}
                 </Text>
-                <Ionicons name="chevron-down" size={16} color={COLORS.textSecondary} />
+                <Ionicons
+                  name="chevron-down"
+                  size={16}
+                  color={COLORS.textSecondary}
+                />
               </TouchableOpacity>
             </View>
 
@@ -376,30 +648,49 @@ export default function RegisterScreen({ navigation }) {
               </Text>
             </TouchableOpacity>
 
-            <Text style={[styles.sectionTitle, { marginTop: 18 }]}>Photos (Optional)</Text>
+            <Text style={[styles.sectionTitle, { marginTop: 18 }]}>Photos</Text>
             <View style={styles.row2}>
               <TouchableOpacity
                 onPress={() => pickImage(setProfilePhoto)}
                 style={[styles.photoBtn, styles.half]}
               >
                 {profilePhoto?.uri ? (
-                  <Image source={{ uri: profilePhoto.uri }} style={styles.previewThumb} />
+                  <Image
+                    source={{ uri: profilePhoto.uri }}
+                    style={styles.previewThumb}
+                  />
                 ) : (
-                  <Ionicons name="person-circle-outline" size={26} color={COLORS.primary} />
+                  <Ionicons
+                    name="person-circle-outline"
+                    size={26}
+                    color={COLORS.primary}
+                  />
                 )}
                 <Text style={styles.photoBtnText}>Profile Photo</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                onPress={() => pickImage(setVerificationSelfie)}
+                onPress={pickSelfie}
                 style={[styles.photoBtn, styles.half]}
               >
                 {verificationSelfie?.uri ? (
-                  <Image source={{ uri: verificationSelfie.uri }} style={styles.previewThumb} />
+                  <Image
+                    source={{ uri: verificationSelfie.uri }}
+                    style={styles.previewThumb}
+                  />
                 ) : (
-                  <Ionicons name="camera-outline" size={26} color={COLORS.primary} />
+                  <Ionicons
+                    name="camera-outline"
+                    size={26}
+                    color={COLORS.primary}
+                  />
                 )}
-                <Text style={styles.photoBtnText}>ID Selfie</Text>
+
+                <Text style={styles.photoBtnText}>
+                  {verificationSelfie?.uri
+                    ? "Retake ID Selfie"
+                    : "Capture ID Selfie"}
+                </Text>
               </TouchableOpacity>
             </View>
 
@@ -490,9 +781,20 @@ const styles = StyleSheet.create({
   topTitle: { fontSize: 18, fontWeight: "800", color: COLORS.text },
   scroll: { padding: 16 },
   card: { backgroundColor: COLORS.white, borderRadius: 20, padding: 18 },
-  sectionTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text, marginBottom: 10 },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: COLORS.text,
+    marginBottom: 10,
+  },
   helperText: { fontSize: 13, color: COLORS.textSecondary, marginBottom: 14 },
-  label: { fontSize: 12, fontWeight: "700", color: COLORS.textSecondary, marginTop: 10, marginBottom: 5 },
+  label: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.textSecondary,
+    marginTop: 10,
+    marginBottom: 5,
+  },
   input: {
     height: 46,
     borderRadius: 12,
@@ -521,7 +823,10 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     backgroundColor: COLORS.background,
   },
-  chipActive: { backgroundColor: COLORS.primaryLight, borderColor: COLORS.primary },
+  chipActive: {
+    backgroundColor: COLORS.primaryLight,
+    borderColor: COLORS.primary,
+  },
   chipText: { fontSize: 12, fontWeight: "700", color: COLORS.textSecondary },
   chipTextActive: { color: COLORS.primary },
   selectBox: {
@@ -559,7 +864,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   previewThumb: { width: 42, height: 42, borderRadius: 21 },
-  photoBtnText: { fontSize: 12, fontWeight: "700", color: COLORS.textSecondary },
+  photoBtnText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.textSecondary,
+  },
   primaryBtn: {
     marginTop: 20,
     height: 50,
@@ -571,14 +880,23 @@ const styles = StyleSheet.create({
   primaryBtnText: { fontSize: 15, fontWeight: "800", color: COLORS.white },
   linkBtn: { marginTop: 14, alignItems: "center" },
   linkText: { fontSize: 14, fontWeight: "700", color: COLORS.primary },
-  modalOverlay: { flex: 1, backgroundColor: "rgba(15,23,42,0.5)", justifyContent: "flex-end" },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15,23,42,0.5)",
+    justifyContent: "flex-end",
+  },
   modalSheet: {
     backgroundColor: COLORS.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
   },
-  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+  },
   modalTitle: { fontSize: 17, fontWeight: "800", color: COLORS.text },
   modalSearch: {
     height: 44,
@@ -589,7 +907,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     marginBottom: 10,
   },
-  pickerRow: { paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: COLORS.surfaceMuted },
+  pickerRow: {
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.surfaceMuted,
+  },
   pickerText: { fontSize: 15, color: COLORS.text },
   emptyPicker: { textAlign: "center", padding: 20, color: COLORS.textMuted },
+  passwordContainer: {
+    height: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
+  },
+
+  passwordInput: {
+    flex: 1,
+    height: "100%",
+    paddingHorizontal: 12,
+    fontSize: 14,
+    color: COLORS.text,
+  },
+
+  passwordEye: {
+    paddingHorizontal: 12,
+    height: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+  },
 });
