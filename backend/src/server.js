@@ -25,7 +25,7 @@ const server = http.createServer(app);
 // ALLOWED ORIGINS
 // ============================================
 
-const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:3000")
+const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:3000" || "https://buddy.axentralabs.in")
   .split(",")
   .map((origin) => origin.trim());
 

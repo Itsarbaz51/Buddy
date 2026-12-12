@@ -36,12 +36,12 @@ export default function RegisterScreen({ navigation }) {
   const [email, setEmail] = useState("");
   const [mobileNumber, setMobileNumber] = useState("");
   const [password, setPassword] = useState("");
-  const [dateOfBirth, setDateOfBirth] = useState("1999-01-15");
+  const [dateOfBirth, setDateOfBirth] = useState("");
   const [gender, setGender] = useState("MALE");
   const [selectedState, setSelectedState] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
-  const [latitude, setLatitude] = useState("26.9124");
-  const [longitude, setLongitude] = useState("75.7873");
+  const [latitude, setLatitude] = useState("");
+  const [longitude, setLongitude] = useState("");
 
   const [profilePhoto, setProfilePhoto] = useState(null);
   const [verificationSelfie, setVerificationSelfie] = useState(null);
@@ -270,7 +270,7 @@ export default function RegisterScreen({ navigation }) {
                   style={styles.input}
                   value={firstName}
                   onChangeText={setFirstName}
-                  placeholder="Arbaz"
+                  placeholder="your first name"
                 />
               </View>
               <View style={styles.half}>
@@ -279,7 +279,7 @@ export default function RegisterScreen({ navigation }) {
                   style={styles.input}
                   value={lastName}
                   onChangeText={setLastName}
-                  placeholder="Khan"
+                  placeholder="your last name"
                 />
               </View>
             </View>
@@ -299,7 +299,7 @@ export default function RegisterScreen({ navigation }) {
               style={styles.input}
               value={mobileNumber}
               onChangeText={setMobileNumber}
-              placeholder="+919876543210"
+              placeholder="your mobile number"
               keyboardType="phone-pad"
             />
 
@@ -317,7 +317,7 @@ export default function RegisterScreen({ navigation }) {
               style={styles.input}
               value={dateOfBirth}
               onChangeText={setDateOfBirth}
-              placeholder="1999-01-15"
+              placeholder="YYYY-MM-DD"
             />
 
             <Text style={styles.label}>Gender</Text>
@@ -372,7 +372,7 @@ export default function RegisterScreen({ navigation }) {
                 <Ionicons name="locate" size={16} color={COLORS.primary} />
               )}
               <Text style={styles.gpsBtnText}>
-                Use GPS ({latitude}, {longitude})
+                Get Address ({latitude}, {longitude})
               </Text>
             </TouchableOpacity>
 

@@ -6,7 +6,7 @@ const SERVER_URL_STORAGE_KEY = "@buddy_server_url";
 
 
 
-let activeServerUrl = "http://localhost:5000";
+let activeServerUrl = "https://apibuddy.axentralabs.in";
 
 export const normalizeServerUrl = (url) => {
   const trimmed = String(url || "").trim().replace(/\/+$/, "");
