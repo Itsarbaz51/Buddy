@@ -35,14 +35,12 @@ const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:3000" || "
 
 const io = new Server(server, {
   cors: {
-    origin: allowedOrigins,
+    origin: true,
     credentials: true,
   },
 
   allowRequest: (req, callback) => {
-    const origin = req.headers.origin;
-
-    callback(null, Boolean(origin && allowedOrigins.includes(origin)));
+    callback(null, true);
   },
 
   maxHttpBufferSize: 256 * 1024,
