@@ -68,4 +68,38 @@ export const logout = async (req, res) => {
   });
 };
 
-export default { login, me, logout };
+export const forgotPassword = async (req, res) => {
+  try {
+    const result = await AuthService.requestPasswordReset(req.body);
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+    });
+  } catch (error) {
+    console.error("Forgot Password Error:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to process the password reset request. Please try again.",
+    });
+  }
+};
+
+export const resetPassword = async (req, res) => {
+  try {
+    const result = await AuthService.resetPassword(req.body);
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+    });
+  } catch (error) {
+    console.error("Reset Password Error:", error.message);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.statusCode
+        ? error.message
+        : "Unable to reset your password. Please try again.",
+    });
+  }
+};
+
+export default { login, me, logout, forgotPassword, resetPassword };

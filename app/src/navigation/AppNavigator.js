@@ -11,6 +11,7 @@ import { COLORS } from "../theme/colors";
 
 import LoginScreen from "../screens/auth/LoginScreen";
 import RegisterScreen from "../screens/auth/RegisterScreen";
+import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
 
 import HomeScreen from "../screens/buddy/HomeScreen";
 import BookingsScreen from "../screens/buddy/BookingsScreen";
@@ -94,6 +95,7 @@ export default function AppNavigator() {
           <>
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Register" component={RegisterScreen} />
+            <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
           </>
         ) : (
           <>

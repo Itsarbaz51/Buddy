@@ -172,6 +172,13 @@ export default function LoginScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
+          <TouchableOpacity
+            onPress={() => navigation.navigate("ForgotPassword")}
+            style={styles.forgotPasswordButton}
+          >
+            <Text style={styles.forgotPasswordText}>Forgot password?</Text>
+          </TouchableOpacity>
+
           {/* Submit */}
           <TouchableOpacity
             disabled={isSubmitting}
@@ -364,6 +371,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: COLORS.text,
   },
+  forgotPasswordButton: { alignSelf: "flex-end", marginTop: 10, paddingVertical: 3 },
+  forgotPasswordText: { color: COLORS.primary, fontSize: 12, fontWeight: "700" },
   submitBtn: {
     marginTop: 20,
     height: 52,
