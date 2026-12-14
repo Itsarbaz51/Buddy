@@ -10,12 +10,15 @@ import {
   getVapidPublicKey,
   subscribeNotification,
   unsubscribeNotification,
+  registerExpoPushToken,
+  unregisterExpoPushToken,
   getNotificationStatus,
 } from "../controllers/notification.controller.js";
 
 import {
   subscribeNotificationSchema,
   unsubscribeNotificationSchema,
+  expoPushTokenSchema,
 } from "../validations/notification.validation.js";
 
 const router = Router();
@@ -67,6 +70,18 @@ router.post(
   "/unsubscribe",
   validate(unsubscribeNotificationSchema),
   unsubscribeNotification
+);
+
+router.post(
+  "/expo-token",
+  validate(expoPushTokenSchema),
+  registerExpoPushToken
+);
+
+router.post(
+  "/expo-token/unsubscribe",
+  validate(expoPushTokenSchema),
+  unregisterExpoPushToken
 );
 
 // GET /notifications/status

@@ -3,6 +3,7 @@ const appConfig = require("./app.json").expo;
 module.exports = ({ config }) => {
   const plugins = [...(appConfig.plugins || [])];
   const mapsApiKey = process.env.GOOGLE_MAPS_API_KEY;
+  const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 
   if (mapsApiKey) {
     plugins.push([
@@ -14,6 +15,10 @@ module.exports = ({ config }) => {
   return {
     ...config,
     ...appConfig,
+    extra: {
+      ...(appConfig.extra || {}),
+      ...(projectId ? { eas: { ...(appConfig.extra?.eas || {}), projectId } } : {}),
+    },
     plugins,
   };
 };

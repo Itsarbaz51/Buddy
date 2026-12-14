@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const initiateCallSchema = z.object({
   bookingId: z.string().uuid("Invalid booking ID"),
-  type: z.enum(["AUDIO", "VIDEO"]).default("AUDIO"),
+  type: z.literal("AUDIO").default("AUDIO"),
 });
 
 export const callIdSchema = z.object({

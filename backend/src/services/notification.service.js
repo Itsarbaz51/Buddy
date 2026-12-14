@@ -69,21 +69,66 @@ export const unsubscribeNotification = async (
     });
 };
 
+export const registerExpoPushToken = async (userId, token) => {
+    return prisma.expoPushToken.upsert({
+        where: { token },
+        update: { userId, isActive: true },
+        create: { userId, token, isActive: true },
+        select: { id: true, isActive: true, createdAt: true },
+    });
+};
+
+export const unregisterExpoPushToken = async (userId, token) => {
+    return prisma.expoPushToken.updateMany({
+        where: { userId, token },
+        data: { isActive: false },
+    });
+};
+
+const sendExpoPushToUser = async (userId, message) => {
+    const tokens = await prisma.expoPushToken.findMany({
+        where: { userId, isActive: true, user: { status: "ACTIVE" } },
+        select: { id: true, token: true },
+    });
+    if (!tokens.length) return { total: 0, sent: 0, failed: 0 };
+
+    const results = await Promise.allSettled(tokens.map(async ({ id, token }) => {
+        const response = await fetch("https://exp.host/--/api/v2/push/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ to: token, ...message }),
+            signal: AbortSignal.timeout(8000),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok || body?.data?.status === "error") {
+            if (body?.data?.details?.error === "DeviceNotRegistered") {
+                await prisma.expoPushToken.updateMany({ where: { id, token }, data: { isActive: false } });
+            }
+            throw new Error(body?.errors?.[0]?.message || body?.data?.message || `Expo push returned ${response.status}`);
+        }
+        return true;
+    }));
+
+    const sent = results.filter((result) => result.status === "fulfilled").length;
+    results.forEach((result) => {
+        if (result.status === "rejected") console.error("Expo Push Error:", result.reason?.message || result.reason);
+    });
+    return { total: tokens.length, sent, failed: tokens.length - sent };
+};
+
 // ============================================
 // GET USER NOTIFICATION STATUS
 // ============================================
 
 export const getNotificationStatus = async (userId) => {
-    const count = await prisma.pushSubscription.count({
-        where: {
-            userId,
-            isActive: true,
-        },
-    });
+    const [webCount, expoCount] = await Promise.all([
+        prisma.pushSubscription.count({ where: { userId, isActive: true } }),
+        prisma.expoPushToken.count({ where: { userId, isActive: true } }),
+    ]);
 
     return {
-        enabled: count > 0,
-        activeDevices: count,
+        enabled: webCount + expoCount > 0,
+        activeDevices: webCount + expoCount,
     };
 };
 
@@ -219,10 +264,7 @@ export const sendIncomingCallNotification = async (
         };
     }
 
-    return sendNotificationToUser(
-        call.receiverId,
-
-        {
+    const payload = {
             type: "INCOMING_CALL",
 
             title: `Incoming ${callType} call`,
@@ -247,13 +289,40 @@ export const sendIncomingCallNotification = async (
             url: `/buddy/connect?callId=${encodeURIComponent(
                 call.id
             )}`,
-        },
+    };
 
-        {
-            TTL: remainingSeconds,
-            urgency: "high",
-        }
-    );
+    const [webPushResult, expoPushResult] = await Promise.allSettled([
+        sendNotificationToUser(
+            call.receiverId,
+            payload,
+            { TTL: remainingSeconds, urgency: "high" }
+        ),
+        sendExpoPushToUser(call.receiverId, {
+            title: `Incoming ${callType} call`,
+            body: `${callerName} is calling you...`,
+            sound: "call-ringtone.wav",
+            channelId: "calls",
+            priority: "max",
+            ttl: remainingSeconds,
+            data: {
+                type: "INCOMING_CALL",
+                callId: call.id,
+                callType: call.type,
+                callerId: call.callerId,
+                callerName,
+                callerPhoto: call.caller?.profilePhoto || null,
+                expiresAt,
+            },
+        }),
+    ]);
+
+    const webResult = webPushResult.status === "fulfilled" ? webPushResult.value : { total: 0, sent: 0, failed: 0 };
+    const expoResult = expoPushResult.status === "fulfilled" ? expoPushResult.value : { total: 0, sent: 0, failed: 0 };
+    return {
+        total: webResult.total + expoResult.total,
+        sent: webResult.sent + expoResult.sent,
+        failed: webResult.failed + expoResult.failed,
+    };
 };
 
 // ============================================

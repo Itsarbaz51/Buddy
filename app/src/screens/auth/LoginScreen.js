@@ -210,9 +210,7 @@ export default function LoginScreen({ navigation }) {
             <Text style={styles.secondaryBtnText}>Create a new Buddy account</Text>
           </TouchableOpacity>
 
-          <Text style={styles.serverInfo}>
-            Connected API: {currentServerUrl}/api
-          </Text>
+          
         </View>
       </ScrollView>
 

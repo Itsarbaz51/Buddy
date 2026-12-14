@@ -607,10 +607,7 @@ export default function CallPage() {
                             !enabled
                           }
                           onClick={() =>
-                            handleStartCall(
-                              contact,
-                              "AUDIO"
-                            )
+                            handleStartCall(contact, "AUDIO")
                           }
                           aria-label={`Audio call ${contact.name}`}
                           title="Audio Call"
@@ -618,32 +615,6 @@ export default function CallPage() {
                         >
 
                           <Phone size={19} />
-
-                        </button>
-
-                        {/* ==================================
-                            VIDEO CALL BUTTON
-                        ================================== */}
-
-                        <button
-                          type="button"
-                          disabled={
-                            busy ||
-                            !socketConnected ||
-                            !enabled
-                          }
-                          onClick={() =>
-                            handleStartCall(
-                              contact,
-                              "VIDEO"
-                            )
-                          }
-                          aria-label={`Video call ${contact.name}`}
-                          title="Video Call"
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 transition hover:bg-indigo-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-
-                          <Video size={20} />
 
                         </button>
 

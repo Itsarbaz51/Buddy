@@ -1,0 +1,54 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
+import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
+import apiClient from "./apiClient";
+
+const TOKEN_STORAGE_KEY = "buddy.expoPushToken";
+
+const getProjectId = () =>
+  process.env.EXPO_PUBLIC_EAS_PROJECT_ID ||
+  Constants.easConfig?.projectId ||
+  Constants.expoConfig?.extra?.eas?.projectId;
+
+export const registerCallPushNotifications = async () => {
+  if (Platform.OS === "web") return null;
+  const projectId = getProjectId();
+  if (!projectId) {
+    console.warn("Call push notifications need EXPO_PUBLIC_EAS_PROJECT_ID.");
+    return null;
+  }
+
+  if (Platform.OS === "android") {
+    await Notifications.setNotificationChannelAsync("calls", {
+      name: "Incoming calls",
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 650, 400, 650, 1000],
+      sound: "call-ringtone.wav",
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    });
+  }
+
+  let permission = await Notifications.getPermissionsAsync();
+  if (permission.status !== "granted") {
+    permission = await Notifications.requestPermissionsAsync({
+      ios: { allowAlert: true, allowSound: true, allowBadge: false },
+    });
+  }
+  if (permission.status !== "granted") return null;
+
+  const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+  await AsyncStorage.setItem(TOKEN_STORAGE_KEY, token);
+  await apiClient.post("/notifications/expo-token", { token });
+  return token;
+};
+
+export const unregisterCallPushNotifications = async () => {
+  const token = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
+  if (!token) return;
+  try {
+    await apiClient.post("/notifications/expo-token/unsubscribe", { token });
+  } finally {
+    await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+};

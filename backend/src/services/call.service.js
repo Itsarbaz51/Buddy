@@ -236,29 +236,22 @@ export const getCallingContacts = async (userId) => {
 
   // Find contacts with active push subscriptions
 
-  const subscriptions =
-    await prisma.pushSubscription.findMany({
-      where: {
-        userId: {
-          in: contactList.map(
-            (contact) => contact.id
-          ),
-        },
-
-        isActive: true,
-      },
-
-      select: {
-        userId: true,
-      },
-
+  const userIds = contactList.map((contact) => contact.id);
+  const [subscriptions, expoTokens] = await Promise.all([
+    prisma.pushSubscription.findMany({
+      where: { userId: { in: userIds }, isActive: true },
+      select: { userId: true },
       distinct: ["userId"],
-    });
+    }),
+    prisma.expoPushToken.findMany({
+      where: { userId: { in: userIds }, isActive: true },
+      select: { userId: true },
+      distinct: ["userId"],
+    }),
+  ]);
 
   const pushEnabledUsers = new Set(
-    subscriptions.map(
-      (subscription) => subscription.userId
-    )
+    [...subscriptions, ...expoTokens].map((subscription) => subscription.userId)
   );
 
   return contactList.map((contact) => ({

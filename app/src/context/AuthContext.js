@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import apiClient, { getErrorMessage } from "../lib/apiClient";
 import { clearAccessToken, loadAccessToken } from "../lib/cookieStore";
 import { loadServerUrl } from "../config/env";
+import { unregisterCallPushNotifications } from "../lib/pushNotifications";
 
 const AuthContext = createContext(null);
 
@@ -78,6 +79,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     try {
+      await unregisterCallPushNotifications().catch(() => {});
       await apiClient.post("/auth/logout");
     } catch {
       // Clear local session even if server logout fails

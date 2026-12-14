@@ -1,15 +1,19 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   Image,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  Vibration,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useAudioPlayer, setAudioModeAsync } from "expo-audio";
 import { useSocket } from "../context/SocketContext";
+import { useAuth } from "../context/AuthContext";
 import { COLORS } from "../theme/colors";
 
 export default function IncomingCallModal() {
@@ -19,16 +23,49 @@ export default function IncomingCallModal() {
     acceptIncomingCall,
     rejectIncomingCall,
     endActiveCall,
+    isMuted,
+    toggleMute,
   } = useSocket();
+  const { user } = useAuth();
   const [busy, setBusy] = useState(false);
+  const ringtone = useAudioPlayer(require("../../assets/call-ringtone.wav"));
 
   const currentCall = incomingCall || activeCall;
-  if (!currentCall) return null;
-
   const isIncoming = Boolean(incomingCall) && currentCall?.status === "RINGING";
-  const peer = currentCall?.caller || currentCall?.receiver || {};
+  const peer = currentCall?.receiverId === user?.id
+    ? currentCall?.caller || {}
+    : currentCall?.receiver || {};
   const peerName = peer?.name || currentCall?.callerName || "Buddy User";
-  const callType = currentCall?.callType || "AUDIO";
+  const isRinging = currentCall?.status === "RINGING";
+
+  useEffect(() => {
+    let vibrationTimer;
+    if (isRinging) {
+      void setAudioModeAsync({ playsInSilentMode: true, interruptionMode: "duckOthers" }).catch(() => {});
+      ringtone.loop = true;
+      ringtone.volume = 0.8;
+      ringtone.play();
+      if (isIncoming) {
+        if (Platform.OS === "android") {
+          Vibration.vibrate([0, 650, 400, 650, 1000], true);
+        } else {
+          Vibration.vibrate(650);
+          vibrationTimer = setInterval(() => Vibration.vibrate(650), 1800);
+        }
+      }
+    } else {
+      ringtone.pause();
+      ringtone.seekTo(0);
+      Vibration.cancel();
+    }
+    return () => {
+      if (vibrationTimer) clearInterval(vibrationTimer);
+      ringtone.pause();
+      Vibration.cancel();
+    };
+  }, [isRinging, isIncoming, ringtone]);
+
+  if (!currentCall) return null;
 
   const handleAccept = async () => {
     try {
@@ -76,7 +113,7 @@ export default function IncomingCallModal() {
           </View>
 
           <Text style={styles.callBadge}>
-            {callType === "VIDEO" ? "VIDEO CALL" : "AUDIO CALL"}
+            Voice call
           </Text>
 
           <Text style={styles.peerName}>{peerName}</Text>
@@ -85,8 +122,10 @@ export default function IncomingCallModal() {
             {isIncoming
               ? "Incoming call..."
               : currentCall.status === "RINGING"
-              ? "Ringing..."
-              : "Call connected (Signaling active)"}
+              ? "Calling..."
+              : currentCall.status === "ONGOING"
+              ? "Voice call connected"
+              : "Connecting voice call..."}
           </Text>
 
           <View style={styles.actionsRow}>
@@ -109,13 +148,22 @@ export default function IncomingCallModal() {
                 </TouchableOpacity>
               </>
             ) : (
-              <TouchableOpacity
-                disabled={busy}
-                onPress={handleEnd}
-                style={[styles.circleBtn, { backgroundColor: COLORS.red }]}
-              >
-                <Ionicons name="call" size={26} color={COLORS.white} />
-              </TouchableOpacity>
+              <>
+                {currentCall.status !== "RINGING" && <TouchableOpacity
+                  disabled={busy}
+                  onPress={toggleMute}
+                  style={[styles.circleBtn, { backgroundColor: isMuted ? COLORS.white : "#334155" }]}
+                >
+                  <Ionicons name={isMuted ? "mic-off" : "mic"} size={24} color={isMuted ? COLORS.text : COLORS.white} />
+                </TouchableOpacity>}
+                <TouchableOpacity
+                  disabled={busy}
+                  onPress={handleEnd}
+                  style={[styles.circleBtn, { backgroundColor: COLORS.red }]}
+                >
+                  <Ionicons name="call" size={26} color={COLORS.white} />
+                </TouchableOpacity>
+              </>
             )}
           </View>
         </View>

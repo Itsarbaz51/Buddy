@@ -26,6 +26,19 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "expo-audio",
+      [
+        "expo-notifications",
+        {
+          "sounds": ["./assets/call-ringtone.wav"]
+        }
+      ],
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "microphonePermission": "Buddy needs microphone access to make voice calls."
+        }
+      ],
       "expo-font",
       [
         "expo-splash-screen",

@@ -196,7 +196,7 @@ export default function ProfileScreen({ navigation }) {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.menuTitle, { color: COLORS.red }]}>Logout</Text>
-              <Text style={styles.menuSub}>API: {getServerUrl()}/api</Text>
+              
             </View>
           </TouchableOpacity>
         </View>

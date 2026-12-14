@@ -67,7 +67,7 @@ export default function ConnectScreen({ navigation }) {
     return Array.isArray(raw) ? raw : [];
   }, [historyQuery.data]);
 
-  const handleStartCall = async (contact, callType) => {
+  const handleStartCall = async (contact) => {
     if (!socketConnected) {
       Alert.alert("Offline", "Realtime connection is not active yet.");
       return;
@@ -80,7 +80,6 @@ export default function ConnectScreen({ navigation }) {
       setCallingId(contact.userId || contact.id);
       await initiateCall({
         receiverId: contact.userId || contact.id,
-        callType,
         bookingId: contact.bookingId,
       });
     } catch (err) {
@@ -219,19 +218,12 @@ export default function ConnectScreen({ navigation }) {
 
                     <TouchableOpacity
                       disabled={isBusy}
-                      onPress={() => handleStartCall(item, "AUDIO")}
+                      onPress={() => handleStartCall(item)}
                       style={styles.callIconBtn}
                     >
                       <Ionicons name="call" size={18} color={COLORS.white} />
                     </TouchableOpacity>
 
-                    <TouchableOpacity
-                      disabled={isBusy}
-                      onPress={() => handleStartCall(item, "VIDEO")}
-                      style={[styles.callIconBtn, { backgroundColor: COLORS.indigo }]}
-                    >
-                      <Ionicons name="videocam" size={18} color={COLORS.white} />
-                    </TouchableOpacity>
                   </View>
                 );
               }}
@@ -240,7 +232,7 @@ export default function ConnectScreen({ navigation }) {
                   <Ionicons name="call-outline" size={44} color={COLORS.textMuted} />
                   <Text style={styles.emptyTitle}>No calling contacts yet</Text>
                   <Text style={styles.emptySub}>
-                    Accepted bookings unlock audio & video calling with your Buddy.
+                    Accepted bookings unlock voice calling with your Buddy.
                   </Text>
                 </View>
               }
@@ -281,7 +273,7 @@ export default function ConnectScreen({ navigation }) {
             <View style={styles.emptyBox}>
               <Ionicons name="time-outline" size={44} color={COLORS.textMuted} />
               <Text style={styles.emptyTitle}>No call history</Text>
-              <Text style={styles.emptySub}>Your audio and video calls will appear here.</Text>
+              <Text style={styles.emptySub}>Your voice calls will appear here.</Text>
             </View>
           }
         />
