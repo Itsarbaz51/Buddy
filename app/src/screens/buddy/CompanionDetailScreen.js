@@ -5,6 +5,7 @@ import {
   Dimensions,
   Image,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,11 +13,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import apiClient, { getErrorMessage } from "../../lib/apiClient";
+import MeetingLocationPicker from "../../components/MeetingLocationPicker";
 import { COLORS, SHADOWS } from "../../theme/colors";
 import { formatLabel, formatPrice, getImageUrl } from "../../utils/formatters";
 
@@ -42,12 +45,16 @@ export default function CompanionDetailScreen({ route, navigation }) {
   const queryClient = useQueryClient();
 
   const [showBookingModal, setShowBookingModal] = useState(false);
+  const [showMapPicker, setShowMapPicker] = useState(false);
+  const [mapInitialCoordinate, setMapInitialCoordinate] = useState(null);
   const [showSubscriptionPrompt, setShowSubscriptionPrompt] = useState(false);
   const [subscriptionReason, setSubscriptionReason] = useState("");
   const [checkingSub, setCheckingSub] = useState(false);
 
   const [bookingDate, setBookingDate] = useState(getTodayDate());
   const [bookingTime, setBookingTime] = useState("14:00");
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState(120);
   const [meetingLocation, setMeetingLocation] = useState("");
   const [customerNote, setCustomerNote] = useState("");
@@ -101,45 +108,77 @@ export default function CompanionDetailScreen({ route, navigation }) {
     try {
       setCheckingSub(true);
       const res = await apiClient.get("/subscriptions/check-booking");
-      const allowed = res?.data?.data?.canBook ?? res?.data?.canBook ?? true;
+      const permission = res?.data?.data || res?.data || {};
+      const allowed = permission.allowed === true;
       if (!allowed) {
-        setSubscriptionReason(
-          res?.data?.data?.reason ||
-            res?.data?.message ||
-            "An active subscription plan is required to create bookings."
-        );
-        setShowSubscriptionPrompt(true);
+        const reason = permission.reason || res?.data?.message || "An active subscription plan is required to create bookings.";
+        if (!permission.subscription || /active subscription required/i.test(reason)) {
+          navigation.navigate("Subscription");
+        } else {
+          setSubscriptionReason(reason);
+          setShowSubscriptionPrompt(true);
+        }
         return;
       }
       setShowBookingModal(true);
     } catch (err) {
-      // Allow opening modal if backend returns 403/reason so user sees exact message
-      if (err?.response?.status === 403) {
-        setSubscriptionReason(getErrorMessage(err));
-        setShowSubscriptionPrompt(true);
+      // Fail closed: never open the booking form if plan eligibility could not
+      // be confirmed. The server also enforces this when a booking is created.
+      if (/active subscription required/i.test(getErrorMessage(err, ""))) {
+        navigation.navigate("Subscription");
       } else {
-        setShowBookingModal(true);
+        Alert.alert("Unable to Check Subscription", getErrorMessage(err, "Please try again."));
       }
     } finally {
       setCheckingSub(false);
     }
   };
 
-  const handleUseGps = async () => {
+  const handleOpenMapPicker = async () => {
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert("Permission required", "Enable location permission to attach GPS.");
-        return;
+      let initial = coords.latitude != null && coords.longitude != null ? coords : null;
+      if (!initial) {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") {
+          Alert.alert("Permission required", "Allow location access to open the map near you.");
+          return;
+        }
+        const position = await Location.getCurrentPositionAsync({});
+        initial = {
+          latitude: Number(position.coords.latitude.toFixed(6)),
+          longitude: Number(position.coords.longitude.toFixed(6)),
+        };
       }
-      const pos = await Location.getCurrentPositionAsync({});
-      setCoords({
-        latitude: Number(pos.coords.latitude.toFixed(6)),
-        longitude: Number(pos.coords.longitude.toFixed(6)),
-      });
-      Alert.alert("Location Attached", "GPS coordinates attached to your booking.");
+      setMapInitialCoordinate(initial);
+      setShowMapPicker(true);
     } catch (err) {
-      Alert.alert("Location Error", err?.message || "Could not fetch location.");
+      Alert.alert("Map Error", err?.message || "Could not get your current location.");
+    }
+  };
+
+  const handleConfirmMeetingPoint = async ({ coordinate, label }) => {
+    const selected = {
+      latitude: Number(coordinate.latitude.toFixed(6)),
+      longitude: Number(coordinate.longitude.toFixed(6)),
+    };
+    setCoords(selected);
+    setShowMapPicker(false);
+
+    if (label) {
+      setMeetingLocation(label);
+      return;
+    }
+
+    try {
+      const [place] = await Location.reverseGeocodeAsync(selected);
+      const address = place
+        ? [place.name, place.street, place.district, place.city, place.region]
+            .filter((part, index, list) => part && list.indexOf(part) === index)
+            .join(", ")
+        : "";
+      setMeetingLocation(address || `${selected.latitude}, ${selected.longitude}`);
+    } catch {
+      setMeetingLocation(`${selected.latitude}, ${selected.longitude}`);
     }
   };
 
@@ -212,6 +251,15 @@ export default function CompanionDetailScreen({ route, navigation }) {
   const languages = Array.isArray(profile.languages) ? profile.languages : [];
   const interests = Array.isArray(profile.interests) ? profile.interests : [];
   const estimatedCost = (Number(profile.hourlyRate || 0) * durationMinutes) / 60;
+  const bookingDateValue = new Date(`${bookingDate}T00:00:00`);
+  const bookingTimeValue = new Date();
+  const [bookingHour, bookingMinute] = bookingTime.split(":").map(Number);
+  bookingTimeValue.setHours(bookingHour || 0, bookingMinute || 0, 0, 0);
+
+  const formatDateValue = (date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const formatTimeValue = (date) =>
+    `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 
   return (
     <View style={styles.screen}>
@@ -365,12 +413,29 @@ export default function CompanionDetailScreen({ route, navigation }) {
 
             <ScrollView keyboardShouldPersistTaps="handled">
               <Text style={styles.label}>Date (YYYY-MM-DD)</Text>
-              <TextInput
-                style={styles.input}
-                value={bookingDate}
-                onChangeText={setBookingDate}
-                placeholder="2026-12-15"
-              />
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Choose booking date"
+                onPress={() => setShowDatePicker(true)}
+                style={[styles.input, styles.pickerField]}
+              >
+                <Text style={styles.pickerValue}>{bookingDate}</Text>
+                <Ionicons name="calendar-outline" size={18} color={COLORS.primary} />
+              </TouchableOpacity>
+              {showDatePicker ? (
+                <DateTimePicker
+                  value={bookingDateValue}
+                  mode="date"
+                  display={Platform.OS === "ios" ? "compact" : "calendar"}
+                  minimumDate={new Date()}
+                  onChange={(event, selectedDate) => {
+                    setShowDatePicker(false);
+                    if (event.type === "set" && selectedDate) {
+                      setBookingDate(formatDateValue(selectedDate));
+                    }
+                  }}
+                />
+              ) : null}
 
               {availableSlots.length > 0 && (
                 <View style={{ marginTop: 8 }}>
@@ -397,12 +462,29 @@ export default function CompanionDetailScreen({ route, navigation }) {
               )}
 
               <Text style={styles.label}>Start Time (HH:MM)</Text>
-              <TextInput
-                style={styles.input}
-                value={bookingTime}
-                onChangeText={setBookingTime}
-                placeholder="14:00"
-              />
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Choose booking start time"
+                onPress={() => setShowTimePicker(true)}
+                style={[styles.input, styles.pickerField]}
+              >
+                <Text style={styles.pickerValue}>{bookingTime}</Text>
+                <Ionicons name="time-outline" size={18} color={COLORS.primary} />
+              </TouchableOpacity>
+              {showTimePicker ? (
+                <DateTimePicker
+                  value={bookingTimeValue}
+                  mode="time"
+                  display={Platform.OS === "ios" ? "compact" : "clock"}
+                  is24Hour
+                  onChange={(event, selectedTime) => {
+                    setShowTimePicker(false);
+                    if (event.type === "set" && selectedTime) {
+                      setBookingTime(formatTimeValue(selectedTime));
+                    }
+                  }}
+                />
+              ) : null}
 
               <Text style={styles.label}>Duration</Text>
               <View style={styles.chipWrap}>
@@ -428,16 +510,17 @@ export default function CompanionDetailScreen({ route, navigation }) {
               <TextInput
                 style={styles.input}
                 value={meetingLocation}
-                onChangeText={setMeetingLocation}
+                onChangeText={(value) => {
+                  setMeetingLocation(value);
+                  setCoords({ latitude: null, longitude: null });
+                }}
                 placeholder="e.g. Starbucks, MI Road, Jaipur"
               />
 
-              <TouchableOpacity onPress={handleUseGps} style={styles.gpsBtn}>
-                <Ionicons name="locate" size={16} color={COLORS.primary} />
+              <TouchableOpacity onPress={handleOpenMapPicker} style={styles.gpsBtn}>
+                <Ionicons name="map-outline" size={16} color={COLORS.primary} />
                 <Text style={styles.gpsBtnText}>
-                  {coords.latitude
-                    ? `GPS Attached (${coords.latitude}, ${coords.longitude})`
-                    : "Attach Current GPS Location"}
+                  {coords.latitude != null ? "Change meeting point on map" : "Choose meeting point on map"}
                 </Text>
               </TouchableOpacity>
 
@@ -470,6 +553,13 @@ export default function CompanionDetailScreen({ route, navigation }) {
           </View>
         </View>
       </Modal>
+
+      <MeetingLocationPicker
+        visible={showMapPicker}
+        coordinate={mapInitialCoordinate}
+        onClose={() => setShowMapPicker(false)}
+        onConfirm={handleConfirmMeetingPoint}
+      />
     </View>
   );
 }
@@ -599,6 +689,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: COLORS.text,
   },
+  pickerField: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  pickerValue: { color: COLORS.text, fontSize: 14, fontWeight: "600" },
   slotChip: {
     paddingHorizontal: 12,
     paddingVertical: 8,

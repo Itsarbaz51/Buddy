@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,6 +26,8 @@ export default function SubscriptionScreen({ navigation }) {
 
   const [couponCode, setCouponCode] = useState("");
   const [validatedCoupon, setValidatedCoupon] = useState(null);
+  const [checkoutHtml, setCheckoutHtml] = useState(null);
+  const [paymentVerifying, setPaymentVerifying] = useState(false);
 
   const myPlanQuery = useQuery({
     queryKey: ["subscriptions", "my-plan"],
@@ -73,20 +77,89 @@ export default function SubscriptionScreen({ navigation }) {
       });
       return res.data;
     },
-    onSuccess: (resData) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
-      const order = resData?.data?.order || resData?.data?.razorpayOrder;
-      if (order?.id) {
-        Alert.alert(
-          "Order Created",
-          `Razorpay order ${order.id} created. Complete payment via web checkout or Razorpay SDK.`
-        );
-      } else {
-        Alert.alert("Subscription Activated", "Your plan has been activated!");
-      }
     },
     onError: (err) => Alert.alert("Purchase Failed", getErrorMessage(err)),
   });
+
+  const createCheckoutHtml = (payment, planName) => {
+    const checkoutOptions = {
+      key: payment.keyId,
+      amount: payment.amount,
+      currency: payment.currency,
+      order_id: payment.razorpayOrderId,
+      name: "Buddy",
+      description: payment.description || `${planName} Subscription`,
+      prefill: payment.prefill || {},
+      theme: { color: "#4f46e5" },
+      modal: {},
+    };
+    const safeOptions = JSON.stringify(checkoutOptions).replace(/</g, "\\u003c");
+    return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><style>body{font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;color:#334155}#status{text-align:center;padding:24px}</style></head><body><div id="status">Opening secure payment…</div><script src="https://checkout.razorpay.com/v1/checkout.js"></script><script>try{if(!window.Razorpay)throw new Error('Unable to load Razorpay checkout');var options=${safeOptions};options.handler=function(result){window.ReactNativeWebView.postMessage(JSON.stringify({type:'success',result:result}))};options.modal=options.modal||{};options.modal.ondismiss=function(){window.ReactNativeWebView.postMessage(JSON.stringify({type:'dismiss'}))};var checkout=new Razorpay(options);checkout.on('payment.failed',function(event){window.ReactNativeWebView.postMessage(JSON.stringify({type:'failed',message:event.error&&event.error.description}))});checkout.open()}catch(error){window.ReactNativeWebView.postMessage(JSON.stringify({type:'error',message:error.message}))}</script></body></html>`;
+  };
+
+  const handleCheckoutMessage = async (event) => {
+    let message;
+    try {
+      message = JSON.parse(event.nativeEvent.data);
+    } catch {
+      return;
+    }
+
+    if (message.type === "dismiss") {
+      setCheckoutHtml(null);
+      queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      return;
+    }
+    if (message.type === "failed" || message.type === "error") {
+      setCheckoutHtml(null);
+      queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      Alert.alert(message.type === "failed" ? "Payment Failed" : "Checkout Error", message.message || "Please try again.");
+      return;
+    }
+    if (message.type !== "success" || !checkoutHtml?.subscriptionId) return;
+
+    setPaymentVerifying(true);
+    try {
+      const payment = message.result;
+      const response = await apiClient.post("/subscriptions/verify-payment", {
+        subscriptionId: checkoutHtml.subscriptionId,
+        razorpayOrderId: payment.razorpay_order_id,
+        razorpayPaymentId: payment.razorpay_payment_id,
+        razorpaySignature: payment.razorpay_signature,
+      });
+      setCheckoutHtml(null);
+      await queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
+      Alert.alert("Payment Successful", response.data?.message || "Your plan is now active.");
+    } catch (err) {
+      Alert.alert("Payment Verification Pending", `${getErrorMessage(err)} Please refresh your subscription shortly.`);
+    } finally {
+      setPaymentVerifying(false);
+      setCheckoutHtml(null);
+      myPlanQuery.refetch();
+      historyQuery.refetch();
+    }
+  };
+
+  const startPurchase = async ({ planId, couponCode: code, planName }) => {
+    try {
+      const response = await purchaseMutation.mutateAsync({ planId, couponCode: code });
+      const result = response?.data || response;
+      const payment = result?.payment;
+      const subscriptionId = payment?.subscriptionId || result?.subscription?.id;
+      if (!payment?.keyId || !payment?.razorpayOrderId || !subscriptionId || !Number.isInteger(payment.amount) || payment.amount <= 0) {
+        if (result?.subscription?.status === "ACTIVE") {
+          Alert.alert("Subscription Active", "Your plan has been activated!");
+          return;
+        }
+        throw new Error("Invalid payment order received from server.");
+      }
+      setCheckoutHtml({ html: createCheckoutHtml(payment, planName), subscriptionId });
+    } catch (err) {
+      Alert.alert("Purchase Failed", getErrorMessage(err));
+    }
+  };
 
   const activeSub =
     myPlanQuery.data?.data?.subscription || myPlanQuery.data?.data || null;
@@ -104,6 +177,25 @@ export default function SubscriptionScreen({ navigation }) {
 
   return (
     <View style={styles.screen}>
+      <Modal visible={Boolean(checkoutHtml)} animationType="slide" onRequestClose={() => setCheckoutHtml(null)}>
+        <View style={styles.checkoutScreen}>
+          <View style={styles.checkoutHeader}>
+            <TouchableOpacity onPress={() => setCheckoutHtml(null)} style={styles.backBtn} disabled={paymentVerifying}>
+              <Ionicons name="close" size={20} color={COLORS.text} />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Secure Payment</Text>
+          </View>
+          {checkoutHtml ? <WebView
+            source={{ html: checkoutHtml.html, baseUrl: "https://checkout.razorpay.com" }}
+            originWhitelist={["*"]}
+            onMessage={handleCheckoutMessage}
+            javaScriptEnabled
+            domStorageEnabled
+            startInLoadingState
+            renderLoading={() => <ActivityIndicator color={COLORS.primary} style={{ flex: 1 }} />}
+          /> : null}
+        </View>
+      </Modal>
       <View style={[styles.header, { paddingTop: Math.max(insets.top + 8, 16) }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={20} color={COLORS.text} />
@@ -200,11 +292,12 @@ export default function SubscriptionScreen({ navigation }) {
                 {plan.bookingLimit ? plan.bookingLimit : "Unlimited"}
               </Text>
               <TouchableOpacity
-                disabled={purchaseMutation.isPending}
+                disabled={purchaseMutation.isPending || Boolean(checkoutHtml)}
                 onPress={() =>
-                  purchaseMutation.mutate({
+                  startPurchase({
                     planId: plan.id,
                     couponCode: couponCode.trim() || undefined,
+                    planName: plan.name,
                   })
                 }
                 style={styles.chooseBtn}
@@ -239,6 +332,8 @@ export default function SubscriptionScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
+  checkoutScreen: { flex: 1, backgroundColor: COLORS.white },
+  checkoutHeader: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingTop: 48, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   header: {
     flexDirection: "row",
     alignItems: "center",
