@@ -4,10 +4,13 @@ Buddy now uses CallKit on iOS and Android Core-Telecom for the lock-screen incom
 
 ## Android
 
-1. In Firebase, add an Android app whose package name matches `expo.android.package` in `app.json` (`com.anonymous.buddy` in this project).
-2. Download its `google-services.json` into this `app/` directory. Do not commit that file. `app.config.js` enables Firebase automatically when the file exists.
-3. Enable Firebase Cloud Messaging for that Firebase project and set the same service account JSON on the backend as `FIREBASE_SERVICE_ACCOUNT_JSON`.
-4. Build and install a new native app. Core-Telecom needs Android 8 or later; the config sets min SDK 26. Android 14 and later may require the user to allow full-screen call notifications in system settings.
+1. Open [Firebase Console](https://console.firebase.google.com/), create/select the Buddy project, then add an Android app with package name `com.anonymous.buddy` (from `expo.android.package` in `app.json`).
+2. In the Firebase project, open **Project settings → Your apps → Android app**, download `google-services.json`, and place it at `app/google-services.json`. Do not commit this file. `app.config.js` detects it and adds it to the Android build.
+3. In **Project settings → Service accounts**, generate a private key JSON. In the linked Google Cloud project's **IAM**, grant that service account **Firebase Cloud Messaging API Admin** (`roles/firebasecloudmessaging.admin`). Store the entire JSON securely as the backend environment variable `FIREBASE_SERVICE_ACCOUNT_JSON` (single-line JSON is easiest). Do not put this private key in the app or commit it.
+4. Make sure the Firebase Cloud Messaging API is enabled for the Firebase project's linked Google Cloud project.
+5. Build and install a new native Android app. Core-Telecom needs Android 8 or later; this app sets min SDK 26. Android 14 and later may require the user to allow full-screen call notifications in system settings.
+
+On first launch, the app requests notification, microphone, camera, photo-library, and foreground-location permissions. Push tokens are registered after the customer signs in. If a permission is denied, the app still opens; the user can enable it later in Android Settings.
 
 ## iOS
 
@@ -18,7 +21,7 @@ Buddy now uses CallKit on iOS and Android Core-Telecom for the lock-screen incom
 
 ## Backend and rebuild
 
-Set `FIREBASE_SERVICE_ACCOUNT_JSON` to the Firebase service-account JSON on the backend for Android FCM. Do not commit credentials. Apply the new Prisma migration before deploying the backend:
+Set `FIREBASE_SERVICE_ACCOUNT_JSON` to the Firebase service-account JSON on the backend for Android FCM. Do not commit credentials. Apply the new Prisma migrations before deploying the backend:
 
 Set `EXPO_PUBLIC_EAS_PROJECT_ID` in the native build environment as well if you want Expo push notifications as a fallback (including the missed-call notification). `app.config.js` copies it into `extra.eas.projectId`.
 

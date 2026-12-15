@@ -3,6 +3,7 @@ import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import apiClient from "./apiClient";
+import { requestStartupPermissions } from "./requestStartupPermissions";
 
 const TOKEN_STORAGE_KEY = "buddy.expoPushToken";
 const NATIVE_CALL_TOKEN_STORAGE_KEY = "buddy.nativeCallPushToken";
@@ -17,6 +18,7 @@ const getProjectId = () =>
 
 export const registerCallPushNotifications = async () => {
   if (Platform.OS === "web") return null;
+  await requestStartupPermissions();
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync("calls", {
       name: "Incoming calls",
@@ -28,12 +30,7 @@ export const registerCallPushNotifications = async () => {
     });
   }
 
-  let permission = await Notifications.getPermissionsAsync();
-  if (permission.status !== "granted") {
-    permission = await Notifications.requestPermissionsAsync({
-      ios: { allowAlert: true, allowSound: true, allowBadge: true },
-    });
-  }
+  const permission = await Notifications.getPermissionsAsync();
   if (permission.status !== "granted") return null;
 
   const projectId = getProjectId();
