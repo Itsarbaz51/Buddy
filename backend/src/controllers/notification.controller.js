@@ -114,6 +114,32 @@ export const unregisterExpoPushToken = async (req, res) => {
   }
 };
 
+export const registerNativeCallPushToken = async (req, res) => {
+  try {
+    const token = await NotificationService.registerNativeCallPushToken(
+      req.user.id,
+      req.body.token,
+      req.body.tokenType
+    );
+    return res.status(200).json({ success: true, message: "Native call notifications enabled.", data: { token } });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const unregisterNativeCallPushToken = async (req, res) => {
+  try {
+    await NotificationService.unregisterNativeCallPushToken(
+      req.user.id,
+      req.body.token,
+      req.body.tokenType
+    );
+    return res.status(200).json({ success: true, message: "Native call notifications disabled." });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
 // ============================================
 // GET NOTIFICATION STATUS
 // ============================================

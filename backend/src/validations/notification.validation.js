@@ -56,3 +56,8 @@ export const unsubscribeNotificationSchema = z.object({
 export const expoPushTokenSchema = z.object({
   token: z.string().trim().regex(/^(Exponent|Expo)PushToken\[[^\]]+\]$/).max(255),
 });
+
+export const nativeCallPushTokenSchema = z.object({
+  token: z.string().trim().min(32).max(4096),
+  tokenType: z.enum(["APNS_VOIP", "FCM"]),
+});

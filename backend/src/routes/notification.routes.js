@@ -12,6 +12,8 @@ import {
   unsubscribeNotification,
   registerExpoPushToken,
   unregisterExpoPushToken,
+  registerNativeCallPushToken,
+  unregisterNativeCallPushToken,
   getNotificationStatus,
 } from "../controllers/notification.controller.js";
 
@@ -19,6 +21,7 @@ import {
   subscribeNotificationSchema,
   unsubscribeNotificationSchema,
   expoPushTokenSchema,
+  nativeCallPushTokenSchema,
 } from "../validations/notification.validation.js";
 
 const router = Router();
@@ -82,6 +85,18 @@ router.post(
   "/expo-token/unsubscribe",
   validate(expoPushTokenSchema),
   unregisterExpoPushToken
+);
+
+router.post(
+  "/call-token",
+  validate(nativeCallPushTokenSchema),
+  registerNativeCallPushToken
+);
+
+router.post(
+  "/call-token/unsubscribe",
+  validate(nativeCallPushTokenSchema),
+  unregisterNativeCallPushToken
 );
 
 // GET /notifications/status

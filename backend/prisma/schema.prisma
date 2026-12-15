@@ -454,6 +454,7 @@ model ExpoPushToken {
   id        String   @id @default(uuid())
   userId    String
   token     String   @unique @db.VarChar(255)
+  tokenType String   @default("EXPO") @db.VarChar(16)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

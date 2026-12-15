@@ -20,6 +20,7 @@ export default function IncomingCallModal() {
   const {
     incomingCall,
     activeCall,
+    isNativeIncomingCall,
     acceptIncomingCall,
     rejectIncomingCall,
     endActiveCall,
@@ -72,7 +73,7 @@ export default function IncomingCallModal() {
     };
   }, [isRinging, isIncoming, ringtone]);
 
-  if (!currentCall) return null;
+  if (!currentCall || (isIncoming && isNativeIncomingCall)) return null;
 
   const handleAccept = async () => {
     try {

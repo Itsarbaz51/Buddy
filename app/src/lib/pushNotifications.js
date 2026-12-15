@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 import apiClient from "./apiClient";
 
 const TOKEN_STORAGE_KEY = "buddy.expoPushToken";
+const NATIVE_CALL_TOKEN_STORAGE_KEY = "buddy.nativeCallPushToken";
 
 export const hasRegisteredCallPushToken = async () =>
   Boolean(await AsyncStorage.getItem(TOKEN_STORAGE_KEY));
@@ -48,10 +49,25 @@ export const registerCallPushNotifications = async () => {
 
 export const unregisterCallPushNotifications = async () => {
   const token = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
-  if (!token) return;
-  try {
-    await apiClient.post("/notifications/expo-token/unsubscribe", { token });
-  } finally {
-    await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
+  const nativeToken = await AsyncStorage.getItem(NATIVE_CALL_TOKEN_STORAGE_KEY);
+  const requests = [];
+  if (token) {
+    requests.push(apiClient.post("/notifications/expo-token/unsubscribe", { token }));
   }
+  if (nativeToken) {
+    requests.push(apiClient.post("/notifications/call-token/unsubscribe", JSON.parse(nativeToken)));
+  }
+  await Promise.allSettled(requests);
+  await AsyncStorage.multiRemove([
+    ...(token ? [TOKEN_STORAGE_KEY] : []),
+    ...(nativeToken ? [NATIVE_CALL_TOKEN_STORAGE_KEY] : []),
+  ]);
+};
+
+export const registerNativeCallPushToken = async ({ token, type }) => {
+  if (!token || !type) return null;
+  const storedToken = { token, tokenType: type };
+  await apiClient.post("/notifications/call-token", storedToken);
+  await AsyncStorage.setItem(NATIVE_CALL_TOKEN_STORAGE_KEY, JSON.stringify(storedToken));
+  return storedToken;
 };
