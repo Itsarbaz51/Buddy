@@ -13,6 +13,7 @@ import {
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { AuroraText } from "../ui/aurora-text";
+import Image from "next/image";
 
 const navigation = [
   { label: "Home", href: "/buddy" },
@@ -36,9 +37,16 @@ export default function BuddyHeader() {
 
         {/* Mobile Header */}
         <div className="flex w-full items-center justify-between md:hidden">
-          <Link href="/buddy" className="flex min-w-0 items-center gap-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pink-600 text-white">
-              <Heart size={23} fill="white" />
+          <Link href="/buddy" className="flex min-w-0 items-center gap-1">
+            <div className="-ml-4 -translate-y-1 flex h-14 w-14 shrink-0 items-center justify-center">
+              <Image
+                src="/logo.png"
+                alt="Buddy Logo"
+                width={56}
+                height={56}
+                priority
+                className="h-full w-full object-contain"
+              />
             </div>
 
             <span className="truncate text-xl font-bold tracking-tight text-slate-900">
@@ -65,9 +73,16 @@ export default function BuddyHeader() {
 
         {/* Desktop Header */}
         <div className="hidden w-full items-center justify-between md:flex">
-          <Link href="/buddy" className="flex items-center gap-2">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-pink-600 text-white">
-              <Heart size={24} fill="white" />
+          <Link href="/buddy" className="flex items-center gap-1">
+            <div className="-ml-5 -translate-y-1 flex h-16 w-16 shrink-0 items-center justify-center">
+              <Image
+                src="/logo.png"
+                alt="Buddy Logo"
+                width={64}
+                height={64}
+                priority
+                className="h-full w-full object-contain"
+              />
             </div>
 
             <span className="text-2xl font-bold tracking-tight text-slate-900">

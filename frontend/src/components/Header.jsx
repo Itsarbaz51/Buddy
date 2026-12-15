@@ -77,18 +77,16 @@ export default function Header() {
           onClick={closeMenu}
           className="flex min-w-0 shrink-0 items-center gap-2"
         >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 sm:h-12 sm:w-12">
-
-            <Image
-              src="/favicon.ico"
-              alt="Buddy logo"
-              width={44}
-              height={44}
-              priority
-              className="h-8 w-8 object-contain sm:h-10 sm:w-10"
-            />
-
-          </div>
+          <div className="-ml-3 -translate-y-1 flex h-14 w-14 shrink-0 items-center justify-center sm:-ml-5 sm:h-16 sm:w-16">
+  <Image
+    src="/logo.png"
+    alt="Buddy Logo"
+    width={64}
+    height={64}
+    priority
+    className="h-full w-full object-contain"
+  />
+</div>
 
           <div className="leading-tight">
 

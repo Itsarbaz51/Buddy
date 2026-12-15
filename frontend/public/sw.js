@@ -6,6 +6,10 @@ const APP_NAME = "Buddy";
 
 const CALL_PAGE = "/buddy/connect";
 
+const APP_ICON = "/favicon_io/android-chrome-192x192.png";
+
+const APP_BADGE = "/favicon_io/favicon-32x32.png";
+
 // ============================================
 // INSTALL SERVICE WORKER
 // ============================================
@@ -110,9 +114,9 @@ const showIncomingCall = async (payload) => {
     {
       body: `${callerName} is calling you...`,
 
-      icon: "/icons/icon-192.png",
+      icon: APP_ICON,
 
-      badge: "/icons/icon-192.png",
+      badge: APP_BADGE,
 
       tag: `call-${callId}`,
 
@@ -237,9 +241,9 @@ self.addEventListener("push", (event) => {
             payload.body ||
             "You have a new notification",
 
-          icon: "/icons/icon-192.png",
+          icon: APP_ICON,
 
-          badge: "/icons/icon-192.png",
+          badge: APP_BADGE,
 
           data: {
             type: "GENERAL",
