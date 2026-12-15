@@ -37,3 +37,24 @@ export const validateLogin = (req, res, next) => {
 
   next();
 };
+
+const emailSchema = z
+  .string({ required_error: "Email is required" })
+  .trim()
+  .min(1, "Email is required")
+  .email("Please enter a valid email address")
+  .max(254)
+  .transform((email) => email.toLowerCase());
+
+export const forgotPasswordSchema = z.object({
+  email: emailSchema,
+});
+
+export const resetPasswordSchema = z.object({
+  email: emailSchema,
+  code: z.string().regex(/^\d{6}$/, "Enter the 6-digit reset code"),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128, "Password must not exceed 128 characters"),
+});

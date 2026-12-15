@@ -8,21 +8,30 @@ const app = express();
 app.disable("x-powered-by");
 
 const allowedOrigins = (
-  process.env.FRONTEND_URL || "http://localhost:3000"
+  process.env.FRONTEND_URL ||
+  "http://localhost:3000" ||
+  "https://buddy.axentralabs.in"
 )
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+// app.use(
+//   cors({
+//     origin(origin, callback) {
+//       if (!origin || allowedOrigins.includes(origin)) {
+//         return callback(null, true);
+//       }
+
+//       return callback(new Error("Origin not allowed by CORS"));
+//     },
+//     credentials: true,
+//   }),
+// );
+
 app.use(
   cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-
-      return callback(new Error("Origin not allowed by CORS"));
-    },
+    origin: true,
     credentials: true,
   }),
 );
@@ -65,9 +74,7 @@ app.use((err, req, res, next) => {
   res.status(err.statusCode || 500).json({
     success: false,
     message:
-      (err.statusCode || 500) >= 500
-        ? "Internal server error"
-        : err.message,
+      (err.statusCode || 500) >= 500 ? "Internal server error" : err.message,
   });
 });
 

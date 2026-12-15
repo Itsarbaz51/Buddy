@@ -96,6 +96,24 @@ export const unsubscribeNotification = async (
   }
 };
 
+export const registerExpoPushToken = async (req, res) => {
+  try {
+    const token = await NotificationService.registerExpoPushToken(req.user.id, req.body.token);
+    return res.status(200).json({ success: true, message: "Call notifications enabled.", data: { token } });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const unregisterExpoPushToken = async (req, res) => {
+  try {
+    await NotificationService.unregisterExpoPushToken(req.user.id, req.body.token);
+    return res.status(200).json({ success: true, message: "Call notifications disabled." });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
 // ============================================
 // GET NOTIFICATION STATUS
 // ============================================

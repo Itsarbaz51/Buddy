@@ -161,6 +161,8 @@ model User {
   outgoingCalls     Call[]             @relation("OutgoingCalls")
   incomingCalls     Call[]             @relation("IncomingCalls")
   pushSubscriptions PushSubscription[]
+  expoPushTokens ExpoPushToken[]
+  passwordResetTokens PasswordResetToken[]
 
   lastLoginAt DateTime?
   createdAt   DateTime  @default(now())
@@ -445,6 +447,34 @@ model PushSubscription {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isActive])
+}
+
+model ExpoPushToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique @db.VarChar(255)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String    @db.VarChar(64)
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
 }
 
 model Plan {

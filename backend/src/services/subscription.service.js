@@ -485,10 +485,7 @@ export const purchaseSubscription = async (
         );
       }
 
-      if (
-        payment?.status === "PENDING" &&
-        payment?.razorpayOrderId
-      ) {
+      if (payment?.status === "PENDING") {
         checkPaymentSnapshot(
           pendingSubscription,
           payment
@@ -497,14 +494,47 @@ export const purchaseSubscription = async (
         return {
           subscription: pendingSubscription,
           payment,
-          reused: true,
+          // A prior order request may have failed after the pending payment
+          // row was created. In that case, finish creating an order for this
+          // same payment row instead of blocking the customer.
+          reused: Boolean(payment.razorpayOrderId),
         };
       }
 
-      throw createError(
-        "A subscription purchase is already pending. Please contact support to resolve the payment order.",
-        409
+      if (payment?.status === "PAID") {
+        throw createError(
+          "A payment has already been recorded for this pending subscription. Please contact support before retrying.",
+          409
+        );
+      }
+
+      if (payment && !["FAILED", "REFUNDED"].includes(payment.status)) {
+        throw createError(
+          "The pending payment is being processed. Please try again shortly.",
+          409
+        );
+      }
+
+      // Recover a pending subscription whose payment row is missing or whose
+      // previous payment attempt ended. Keep its saved plan and coupon pricing.
+      const retryAmount = getPaymentAmount(
+        pendingSubscription.finalAmount ?? pendingSubscription.price
       );
+      const retryPayment = await tx.subscriptionPayment.create({
+        data: {
+          userId,
+          subscriptionId: pendingSubscription.id,
+          amount: retryAmount,
+          currency: pendingSubscription.currency,
+          status: "PENDING",
+        },
+      });
+
+      return {
+        subscription: pendingSubscription,
+        payment: retryPayment,
+        reused: false,
+      };
     }
 
     // ========================================

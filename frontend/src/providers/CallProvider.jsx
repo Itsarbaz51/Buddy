@@ -1969,10 +1969,8 @@ export default function CallProvider({
       : activeCall?.receiver;
 
   const callStatusText = {
-    RINGING: "Ringing...",
-
+    RINGING: callDirection === "incoming" ? "Ringing..." : "Calling...",
     ACCEPTED: "Connecting...",
-
     ONGOING: formatDuration(duration),
   };
 

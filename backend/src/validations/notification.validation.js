@@ -52,3 +52,7 @@ export const subscribeNotificationSchema = z.object({
 export const unsubscribeNotificationSchema = z.object({
   endpoint: endpointSchema,
 });
+
+export const expoPushTokenSchema = z.object({
+  token: z.string().trim().regex(/^(Exponent|Expo)PushToken\[[^\]]+\]$/).max(255),
+});
