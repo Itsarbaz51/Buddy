@@ -28,6 +28,7 @@ export function SocketProvider({ children }) {
   const [socketError, setSocketError] = useState(null);
   const [incomingCall, setIncomingCall] = useState(null);
   const [activeCall, setActiveCall] = useState(null);
+  const [unreadMissedCallCount, setUnreadMissedCallCount] = useState(0);
   const [nativeCallKit, setNativeCallKit] = useState(null);
   const [nativeIncomingCallId, setNativeIncomingCallId] = useState(null);
   const [nativeActionVersion, setNativeActionVersion] = useState(0);
@@ -99,6 +100,30 @@ export function SocketProvider({ children }) {
     nativeIncomingCallIdRef.current = callId;
     setNativeIncomingCallId(callId);
   }, []);
+
+  const refreshMissedCallCount = useCallback(async () => {
+    try {
+      const { data } = await apiClient.get("/calls/missed/unread-count");
+      const count = Math.max(0, Number(data?.data?.count) || 0);
+      setUnreadMissedCallCount(count);
+      await Notifications.setBadgeCountAsync(count).catch(() => {});
+      return count;
+    } catch (error) {
+      console.warn("Missed-call badge could not be refreshed:", error?.message || error);
+      return null;
+    }
+  }, []);
+
+  const markMissedCallsRead = useCallback(async () => {
+    try {
+      await apiClient.post("/calls/missed/read");
+      setUnreadMissedCallCount(0);
+      await Notifications.setBadgeCountAsync(0).catch(() => {});
+      queryClient.invalidateQueries({ queryKey: ["calls", "missed-unread"] });
+    } catch (error) {
+      console.warn("Missed calls could not be marked as read:", error?.message || error);
+    }
+  }, [queryClient]);
 
   const cleanupMedia = useCallback(() => {
     if (peerRef.current) {
@@ -220,6 +245,8 @@ export function SocketProvider({ children }) {
       setSocketError(null);
       setIncomingCall(null);
       setActiveCall(null);
+      setUnreadMissedCallCount(0);
+      void Notifications.setBadgeCountAsync(0).catch(() => {});
       activeCallRef.current = null;
       incomingCallRef.current = null;
       nativeCallSessionsRef.current.clear();
@@ -260,7 +287,12 @@ export function SocketProvider({ children }) {
         if (!call || (call.callerId !== user?.id && call.receiverId !== user?.id)) return;
         if (call.status === "RINGING" && call.receiverId === user?.id) updateIncomingCall(call);
         else if (["ACCEPTED", "ONGOING"].includes(call.status)) updateActiveCall(call);
-        else await clearCallNotification(callId);
+        else {
+          if (call.status === "MISSED" && call.receiverId === user?.id) {
+            await markMissedCallsRead();
+          }
+          await clearCallNotification(callId);
+        }
       } catch (error) {
         console.warn("Call notification could not be opened:", error?.message || error);
       }
@@ -309,6 +341,7 @@ export function SocketProvider({ children }) {
         setSocketError(null);
         queryClient.invalidateQueries({ queryKey: ["calls", "contacts"] });
         void recoverIncomingCall();
+        void refreshMissedCallCount();
       });
 
       client.on("disconnect", () => {
@@ -375,6 +408,9 @@ export function SocketProvider({ children }) {
       client.on("call:updated", async (call) => {
         queryClient.invalidateQueries({ queryKey: ["calls", "history"] });
         if (!call) return;
+        if (call.status === "MISSED" && call.receiverId === user?.id) {
+          void refreshMissedCallCount();
+        }
 
         if (["REJECTED", "MISSED", "CANCELLED", "COMPLETED", "FAILED", "BUSY"].includes(call.status)) {
           void clearCallNotification(call.id);
@@ -435,6 +471,7 @@ export function SocketProvider({ children }) {
     const appStateSub = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         void recoverIncomingCall();
+        void refreshMissedCallCount();
         void registerCallPushNotifications().catch((error) => {
           console.warn("Call notification registration failed:", error?.message || error);
         });
@@ -454,7 +491,7 @@ export function SocketProvider({ children }) {
       }
       if (socketRef.current === client) socketRef.current = null;
     };
-  }, [canConnect, user?.id, queryClient, cleanupMedia, updateActiveCall, updateIncomingCall, updateNativeIncomingCallId, createPeerConnection, showIncomingCallNotification, clearCallNotification]);
+  }, [canConnect, user?.id, queryClient, cleanupMedia, updateActiveCall, updateIncomingCall, updateNativeIncomingCallId, createPeerConnection, showIncomingCallNotification, clearCallNotification, refreshMissedCallCount, markMissedCallsRead]);
 
   const emitWithAck = useCallback(
     (event, payload) => {
@@ -658,6 +695,8 @@ export function SocketProvider({ children }) {
         socketError,
         incomingCall,
         activeCall,
+        unreadMissedCallCount,
+        markMissedCallsRead,
         isNativeIncomingCall: Boolean(nativeIncomingCallId && incomingCall?.id === nativeIncomingCallId),
         isMuted,
         isSpeakerOn,

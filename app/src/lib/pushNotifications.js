@@ -24,13 +24,14 @@ export const registerCallPushNotifications = async () => {
       vibrationPattern: [0, 650, 400, 650, 1000],
       sound: "call-ringtone.wav",
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      showBadge: true,
     });
   }
 
   let permission = await Notifications.getPermissionsAsync();
   if (permission.status !== "granted") {
     permission = await Notifications.requestPermissionsAsync({
-      ios: { allowAlert: true, allowSound: true, allowBadge: false },
+      ios: { allowAlert: true, allowSound: true, allowBadge: true },
     });
   }
   if (permission.status !== "granted") return null;

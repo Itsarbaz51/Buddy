@@ -27,7 +27,7 @@ const formatDuration = (seconds = 0) => {
 };
 
 export default function ConnectScreen({ navigation }) {
-  const { socketConnected, initiateCall, activeCall, incomingCall } = useSocket();
+  const { socketConnected, initiateCall, activeCall, incomingCall, markMissedCallsRead } = useSocket();
   const [tab, setTab] = useState("CONTACTS"); // CONTACTS | HISTORY
   const [search, setSearch] = useState("");
   const [callingId, setCallingId] = useState(null);
@@ -136,7 +136,10 @@ export default function ConnectScreen({ navigation }) {
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={() => setTab("HISTORY")}
+          onPress={() => {
+            setTab("HISTORY");
+            void markMissedCallsRead();
+          }}
           style={[styles.segmentBtn, tab === "HISTORY" && styles.segmentBtnActive]}
         >
           <Ionicons

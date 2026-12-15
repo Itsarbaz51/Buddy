@@ -91,6 +91,32 @@ export const getCallHistory = async (req, res) => {
   }
 };
 
+export const getMissedCallUnreadCount = async (req, res) => {
+  try {
+    const count = await CallService.getMissedCallUnreadCount(req.user.id);
+    return res.status(200).json({
+      success: true,
+      message: "Unread missed-call count fetched successfully",
+      data: { count },
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const markMissedCallsRead = async (req, res) => {
+  try {
+    await CallService.markMissedCallsRead(req.user.id);
+    return res.status(200).json({
+      success: true,
+      message: "Missed calls marked as read",
+      data: { count: 0 },
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
 // ============================================
 // GET PENDING INCOMING CALL
 // GET /calls/incoming

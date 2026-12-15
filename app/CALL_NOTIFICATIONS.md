@@ -20,6 +20,8 @@ Buddy now uses CallKit on iOS and Android Core-Telecom for the lock-screen incom
 
 Set `FIREBASE_SERVICE_ACCOUNT_JSON` to the Firebase service-account JSON on the backend for Android FCM. Do not commit credentials. Apply the new Prisma migration before deploying the backend:
 
+Set `EXPO_PUBLIC_EAS_PROJECT_ID` in the native build environment as well if you want Expo push notifications as a fallback (including the missed-call notification). `app.config.js` copies it into `extra.eas.projectId`.
+
 ```sh
 cd ../backend
 npx prisma migrate deploy
