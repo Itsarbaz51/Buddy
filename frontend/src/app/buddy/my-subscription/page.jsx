@@ -554,7 +554,7 @@ function CouponSection({
 
           {offersOpen && (
             <div
-              className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/40 p-0 sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:z-20 sm:mt-2 sm:block sm:bg-transparent sm:p-0"
+              className="fixed inset-0 z-60 flex items-end justify-center bg-slate-950/40 p-0 sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:z-20 sm:mt-2 sm:block sm:bg-transparent sm:p-0"
               onClick={() => setOffersOpen(false)}
             >
               <div
@@ -564,7 +564,7 @@ function CouponSection({
                 onClick={(event) =>
                   event.stopPropagation()
                 }
-                className="w-full max-h-[80vh] overflow-y-auto rounded-t-3xl border border-indigo-100 bg-white p-4 shadow-xl sm:w-[280px] sm:max-h-96 sm:rounded-2xl sm:p-3"
+                className="w-full max-h-[80vh] overflow-y-auto rounded-t-3xl border border-indigo-100 bg-white p-4 shadow-xl sm:w-70 sm:max-h-96 sm:rounded-2xl sm:p-3"
               >
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <p className="text-sm font-bold text-slate-800">

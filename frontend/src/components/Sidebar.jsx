@@ -64,6 +64,11 @@ const navigation = [
         href: "/dashboard/registration-payments",
         icon: Heart,
       },
+      {
+        name: "Subscription Payments",
+        href: "/dashboard/subscription-payments",
+        icon: Heart,
+      },
     ],
   },
   {
