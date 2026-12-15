@@ -63,6 +63,22 @@ const formatDate = (date) => {
   });
 };
 
+const formatLastSeen = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const minutesAgo = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60000));
+  const time = date.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  if (minutesAgo < 1) return "Last seen just now";
+  if (minutesAgo < 60) return `Last seen ${minutesAgo}m ago`;
+  if (date.toDateString() === now.toDateString()) return `Last seen today at ${time}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return `Last seen yesterday at ${time}`;
+  return `Last seen ${date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} at ${time}`;
+};
+
 // ============================================
 // AVATAR COMPONENT
 // ============================================
@@ -582,6 +598,12 @@ export default function CallPage() {
                           >
                             {connectionStatus.label}
                           </p>
+
+                          {!contact.isOnline && contact.lastSeenAt && (
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              {formatLastSeen(contact.lastSeenAt)}
+                            </p>
+                          )}
 
                           {/* ACCEPTED BOOKING */}
 

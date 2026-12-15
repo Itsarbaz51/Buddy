@@ -165,6 +165,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
 
   lastLoginAt DateTime?
+  lastSeenAt  DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

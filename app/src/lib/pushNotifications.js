@@ -6,6 +6,9 @@ import apiClient from "./apiClient";
 
 const TOKEN_STORAGE_KEY = "buddy.expoPushToken";
 
+export const hasRegisteredCallPushToken = async () =>
+  Boolean(await AsyncStorage.getItem(TOKEN_STORAGE_KEY));
+
 const getProjectId = () =>
   process.env.EXPO_PUBLIC_EAS_PROJECT_ID ||
   Constants.easConfig?.projectId ||
@@ -13,12 +16,6 @@ const getProjectId = () =>
 
 export const registerCallPushNotifications = async () => {
   if (Platform.OS === "web") return null;
-  const projectId = getProjectId();
-  if (!projectId) {
-    console.warn("Call push notifications need EXPO_PUBLIC_EAS_PROJECT_ID.");
-    return null;
-  }
-
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync("calls", {
       name: "Incoming calls",
@@ -37,9 +34,15 @@ export const registerCallPushNotifications = async () => {
   }
   if (permission.status !== "granted") return null;
 
+  const projectId = getProjectId();
+  if (!projectId) {
+    console.warn("Remote call notifications need EXPO_PUBLIC_EAS_PROJECT_ID; local call alerts remain enabled.");
+    return null;
+  }
+
   const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-  await AsyncStorage.setItem(TOKEN_STORAGE_KEY, token);
   await apiClient.post("/notifications/expo-token", { token });
+  await AsyncStorage.setItem(TOKEN_STORAGE_KEY, token);
   return token;
 };
 

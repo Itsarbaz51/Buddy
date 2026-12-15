@@ -36,6 +36,23 @@ export const formatDateTime = (value) => {
   });
 };
 
+export const formatLastSeen = (value) => {
+  if (!value) return "Offline";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Offline";
+
+  const now = new Date();
+  const minutesAgo = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60000));
+  const time = date.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  if (minutesAgo < 1) return "Last seen just now";
+  if (minutesAgo < 60) return `Last seen ${minutesAgo}m ago`;
+  if (date.toDateString() === now.toDateString()) return `Last seen today at ${time}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return `Last seen yesterday at ${time}`;
+  return `Last seen ${date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} at ${time}`;
+};
+
 export const formatLabel = (value) => {
   return String(value || "")
     .replace(/_/g, " ")

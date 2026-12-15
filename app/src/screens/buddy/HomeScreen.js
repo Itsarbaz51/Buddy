@@ -157,15 +157,6 @@ export default function HomeScreen({ navigation }) {
             <Text style={styles.quickLabel}>Be a Buddy</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() => navigation.navigate("Availability")}
-            style={[styles.quickCard, SHADOWS.soft]}
-          >
-            <View style={[styles.quickIcon, { backgroundColor: COLORS.amberLight }]}>
-              <Ionicons name="time" size={20} color={COLORS.amber} />
-            </View>
-            <Text style={styles.quickLabel}>Schedule</Text>
-          </TouchableOpacity>
         </View>
 
         {/* Gender Filter */}

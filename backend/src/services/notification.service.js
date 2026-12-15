@@ -336,6 +336,46 @@ export const sendCallEndedNotification = async (
         return;
     }
 
+    if (call.status === "MISSED") {
+        const callerName = call.caller?.name || "Buddy User";
+        const payload = {
+            type: "MISSED_CALL",
+            title: "Missed call",
+            body: `${callerName} tried to call you. Tap Connect to call back.`,
+            callId: call.id,
+            callerId: call.callerId,
+            callerName,
+            callType: call.type,
+            tag: `call-${call.id}`,
+            url: `/buddy/connect?callId=${encodeURIComponent(call.id)}`,
+        };
+        const [webPushResult, expoPushResult] = await Promise.allSettled([
+            sendNotificationToUser(call.receiverId, payload, { TTL: 86400, urgency: "high" }),
+            sendExpoPushToUser(call.receiverId, {
+                title: "Missed call",
+                body: `${callerName} tried to call you. Tap Connect to call back.`,
+                channelId: "calls",
+                priority: "high",
+                ttl: 86400,
+                data: {
+                    type: "MISSED_CALL",
+                    callId: call.id,
+                    callerId: call.callerId,
+                    callerName,
+                    callType: call.type,
+                    url: payload.url,
+                },
+            }),
+        ]);
+        const webResult = webPushResult.status === "fulfilled" ? webPushResult.value : { total: 0, sent: 0, failed: 0 };
+        const expoResult = expoPushResult.status === "fulfilled" ? expoPushResult.value : { total: 0, sent: 0, failed: 0 };
+        return {
+            total: webResult.total + expoResult.total,
+            sent: webResult.sent + expoResult.sent,
+            failed: webResult.failed + expoResult.failed,
+        };
+    }
+
     const payload = {
         type: "CALL_ENDED",
 

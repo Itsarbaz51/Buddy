@@ -25,10 +25,14 @@ export default function IncomingCallModal() {
     endActiveCall,
     isMuted,
     toggleMute,
+    isSpeakerOn,
+    speakerRouteAvailable,
+    toggleSpeaker,
   } = useSocket();
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const ringtone = useAudioPlayer(require("../../assets/call-ringtone.wav"));
+  const ringtoneActiveRef = React.useRef(false);
 
   const currentCall = incomingCall || activeCall;
   const isIncoming = Boolean(incomingCall) && currentCall?.status === "RINGING";
@@ -41,6 +45,7 @@ export default function IncomingCallModal() {
   useEffect(() => {
     let vibrationTimer;
     if (isRinging) {
+      ringtoneActiveRef.current = true;
       void setAudioModeAsync({ playsInSilentMode: true, interruptionMode: "duckOthers" }).catch(() => {});
       ringtone.loop = true;
       ringtone.volume = 0.8;
@@ -54,13 +59,15 @@ export default function IncomingCallModal() {
         }
       }
     } else {
-      ringtone.pause();
-      ringtone.seekTo(0);
+      if (ringtoneActiveRef.current) {
+        ringtoneActiveRef.current = false;
+        try { ringtone.pause(); } catch {}
+        void ringtone.seekTo(0).catch(() => {});
+      }
       Vibration.cancel();
     }
     return () => {
       if (vibrationTimer) clearInterval(vibrationTimer);
-      ringtone.pause();
       Vibration.cancel();
     };
   }, [isRinging, isIncoming, ringtone]);
@@ -149,20 +156,37 @@ export default function IncomingCallModal() {
               </>
             ) : (
               <>
-                {currentCall.status !== "RINGING" && <TouchableOpacity
-                  disabled={busy}
-                  onPress={toggleMute}
-                  style={[styles.circleBtn, { backgroundColor: isMuted ? COLORS.white : "#334155" }]}
-                >
-                  <Ionicons name={isMuted ? "mic-off" : "mic"} size={24} color={isMuted ? COLORS.text : COLORS.white} />
-                </TouchableOpacity>}
-                <TouchableOpacity
-                  disabled={busy}
-                  onPress={handleEnd}
-                  style={[styles.circleBtn, { backgroundColor: COLORS.red }]}
-                >
-                  <Ionicons name="call" size={26} color={COLORS.white} />
-                </TouchableOpacity>
+                {currentCall.status !== "RINGING" && <View style={styles.callAction}>
+                  <TouchableOpacity
+                    disabled={busy}
+                    onPress={toggleMute}
+                    style={[styles.circleBtn, { backgroundColor: isMuted ? COLORS.white : "#334155" }]}
+                  >
+                    <Ionicons name={isMuted ? "mic-off" : "mic"} size={24} color={isMuted ? COLORS.text : COLORS.white} />
+                  </TouchableOpacity>
+                  <Text style={styles.callActionText}>{isMuted ? "Unmute" : "Mute"}</Text>
+                </View>}
+                {!isIncoming && <View style={styles.callAction}>
+                  <TouchableOpacity
+                    disabled={busy || !speakerRouteAvailable}
+                    onPress={toggleSpeaker}
+                    accessibilityLabel={isSpeakerOn ? "Switch to earpiece" : "Turn speaker on"}
+                    style={[styles.circleBtn, { backgroundColor: isSpeakerOn ? COLORS.white : "#334155" }]}
+                  >
+                    <Ionicons name={isSpeakerOn ? "volume-high" : "phone-portrait-outline"} size={24} color={isSpeakerOn ? COLORS.text : COLORS.white} />
+                  </TouchableOpacity>
+                  <Text style={styles.callActionText}>{speakerRouteAvailable ? (isSpeakerOn ? "Speaker" : "Earpiece") : "Update app"}</Text>
+                </View>}
+                <View style={styles.callAction}>
+                  <TouchableOpacity
+                    disabled={busy}
+                    onPress={handleEnd}
+                    style={[styles.circleBtn, { backgroundColor: COLORS.red }]}
+                  >
+                    <Ionicons name="call" size={26} color={COLORS.white} />
+                  </TouchableOpacity>
+                  <Text style={styles.callActionText}>End call</Text>
+                </View>
               </>
             )}
           </View>
@@ -225,8 +249,11 @@ const styles = StyleSheet.create({
   },
   actionsRow: {
     flexDirection: "row",
+    alignItems: "flex-start",
     gap: 28,
   },
+  callAction: { alignItems: "center", gap: 8 },
+  callActionText: { color: "#CBD5E1", fontSize: 12, fontWeight: "600" },
   circleBtn: {
     width: 62,
     height: 62,

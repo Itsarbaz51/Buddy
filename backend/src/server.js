@@ -4,6 +4,7 @@ import http from "http";
 import { Server } from "socket.io";
 
 import app from "./app.js";
+import { prisma } from "./config/db.js";
 
 import { socketAuthMiddleware } from "./middleware/socketAuth.middleware.js";
 
@@ -70,6 +71,20 @@ io.on("connection", (socket) => {
   // Register existing calling events
 
   registerCallSocket(io, socket);
+
+  socket.on("disconnecting", () => {
+    const room = io.sockets.adapter.rooms.get(`user:${socket.data.user.id}`);
+    const isLastConnection = room?.size === 1 && room.has(socket.id);
+    if (!isLastConnection) return;
+
+    void prisma.user.update({
+      where: { id: socket.data.user.id },
+      data: { lastSeenAt: new Date() },
+      select: { id: true },
+    }).catch((error) => {
+      console.error("Could not save last-seen time:", error.message);
+    });
+  });
 
   socket.on("disconnect", () => {
     console.log(`Socket disconnected: ${socket.id}`);
