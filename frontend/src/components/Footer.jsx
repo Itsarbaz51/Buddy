@@ -79,13 +79,14 @@ export default async function Footer() {
               href="/#home"
               className="inline-flex items-center gap-3"
             >
-              <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-white">
+              <div className="-ml-3 -translate-y-1 flex h-14 w-14 shrink-0 items-center justify-center sm:-ml-5 sm:h-16 sm:w-16">
                 <Image
-                  src="/favicon.ico"
-                  alt="Buddy logo"
-                  width={44}
-                  height={44}
-                  className="h-10 w-10 object-contain"
+                  src="/logo.png"
+                  alt="Buddy Logo"
+                  width={64}
+                  height={64}
+                  priority
+                  className="h-full w-full object-contain"
                 />
               </div>
 
