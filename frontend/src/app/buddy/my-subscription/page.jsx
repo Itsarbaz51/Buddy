@@ -33,11 +33,15 @@ import {
   Receipt,
   TicketPercent,
   X,
+  Copy,
 } from "lucide-react";
 
 import { useActivePlans } from "@/hooks/usePlan";
 
-import { useValidateCoupon } from "@/hooks/useCoupon";
+import {
+  useAvailableCoupons,
+  useValidateCoupon,
+} from "@/hooks/useCoupon";
 
 import {
   useMySubscription,
@@ -68,6 +72,26 @@ const formatPrice = (price) => {
     currency: "INR",
     maximumFractionDigits: 2,
   }).format(Number(price || 0));
+};
+
+const getCouponDiscountLabel = (coupon) => {
+  const value = Number(coupon.discountValue);
+
+  if (coupon.discountType === "PERCENTAGE") {
+    return `Percentage · ${value}%`;
+  }
+
+  return `Fixed · ${formatPrice(value)}`;
+};
+
+const getCouponDiscountBadge = (coupon) => {
+  const value = Number(coupon.discountValue);
+
+  if (coupon.discountType === "PERCENTAGE") {
+    return `${value}% OFF`;
+  }
+
+  return `${formatPrice(value)} OFF`;
 };
 
 const formatDate = (date) => {
@@ -337,16 +361,58 @@ function CouponSection({
 
   const [couponError, setCouponError] = useState("");
 
+  const [offersOpen, setOffersOpen] = useState(false);
+
   const applyingRef = useRef(false);
 
   const validateMutation = useValidateCoupon();
 
-  const handleApplyCoupon = async () => {
+  const availableCouponsQuery =
+    useAvailableCoupons(plan.id, {
+      enabled: offersOpen,
+    });
+
+  const handleCopyCode = async (code) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        const textarea =
+          document.createElement("textarea");
+
+        textarea.value = code;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+
+        document.body.appendChild(textarea);
+        textarea.select();
+
+        const copied =
+          document.execCommand("copy");
+
+        textarea.remove();
+
+        if (!copied) {
+          throw new Error("Copy command failed");
+        }
+      }
+
+      toast.success(`${code} copied`);
+    } catch {
+      toast.error("Unable to copy coupon code");
+    }
+  };
+
+  const handleApplyCoupon = async (codeOverride) => {
     if (disabled || applyingRef.current) {
       return;
     }
 
-    const code = couponCode.trim().toUpperCase();
+    const code = String(
+      codeOverride ?? couponCode
+    )
+      .trim()
+      .toUpperCase();
 
     setCouponError("");
 
@@ -418,6 +484,8 @@ function CouponSection({
 
       setCouponCode(data.coupon.code);
 
+      setOffersOpen(false);
+
       toast.success(
         `Coupon applied! You saved ${formatPrice(
           discountAmount
@@ -459,16 +527,155 @@ function CouponSection({
   return (
     <div className="mt-5 min-w-0 space-y-3 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/40 p-3 sm:p-4">
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
 
-        <TicketPercent
-          size={19}
-          className="shrink-0 text-indigo-600"
-        />
+        <div className="flex items-center gap-2">
+          <TicketPercent
+            size={19}
+            className="shrink-0 text-indigo-600"
+          />
 
-        <h4 className="text-sm font-bold text-slate-800">
-          Have a Coupon Code?
-        </h4>
+          <h4 className="text-sm font-bold text-slate-800">
+            Have a Coupon Code?
+          </h4>
+        </div>
+
+        <div className="relative">
+          <button
+            type="button"
+            aria-expanded={offersOpen}
+            onClick={() =>
+              setOffersOpen((previous) => !previous)
+            }
+            className="rounded-lg px-2 py-1 text-xs font-bold text-indigo-600 transition hover:bg-indigo-100"
+          >
+            View coupons & offers
+          </button>
+
+          {offersOpen && (
+            <div
+              className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/40 p-0 sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:z-20 sm:mt-2 sm:block sm:bg-transparent sm:p-0"
+              onClick={() => setOffersOpen(false)}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Available coupons"
+                onClick={(event) =>
+                  event.stopPropagation()
+                }
+                className="w-full max-h-[80vh] overflow-y-auto rounded-t-3xl border border-indigo-100 bg-white p-4 shadow-xl sm:w-[280px] sm:max-h-96 sm:rounded-2xl sm:p-3"
+              >
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-slate-800">
+                    Available coupons
+                  </p>
+
+                  <button
+                    type="button"
+                    aria-label="Close coupons"
+                    onClick={() => setOffersOpen(false)}
+                    className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                {availableCouponsQuery.isLoading ? (
+                  <div className="flex items-center justify-center py-5 text-indigo-600">
+                    <Loader2
+                      size={20}
+                      className="animate-spin"
+                    />
+                  </div>
+                ) : availableCouponsQuery.isError ? (
+                  <p className="text-xs text-rose-600">
+                    Coupons could not be loaded.
+                  </p>
+                ) : availableCouponsQuery.data?.data
+                    ?.coupons?.length ? (
+                  <div className="space-y-2">
+                    {availableCouponsQuery.data.data.coupons.map(
+                      (coupon) => (
+                        <div
+                          key={coupon.id}
+                          className="overflow-hidden rounded-2xl border border-indigo-100 bg-white"
+                        >
+                          <div className="flex items-start gap-3 p-3">
+                            <div className="flex min-h-16 min-w-16 shrink-0 items-center justify-center rounded-xl bg-indigo-50 px-2 text-center text-sm font-extrabold text-indigo-700">
+                              {getCouponDiscountBadge(
+                                coupon
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-bold text-slate-900">
+                                {coupon.title ||
+                                  "Subscription offer"}
+                              </p>
+
+                              {coupon.description && (
+                                <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500">
+                                  {coupon.description}
+                                </p>
+                              )}
+
+                              {/* <p className="mt-1 text-[11px] font-bold text-emerald-700">
+                                {getCouponDiscountLabel(
+                                  coupon
+                                )}
+                              </p> */}
+
+                              {/* <p className="mt-1 text-[10px] text-slate-400">
+                                Subject to eligibility
+                              </p> */}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 border-t border-indigo-100 bg-slate-50 p-2.5">
+                            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                              <span className="min-w-0 flex-1 break-all text-xs font-extrabold uppercase text-indigo-700">
+                                {coupon.code}
+                              </span>
+
+                              <button
+                                type="button"
+                                aria-label={`Copy ${coupon.code}`}
+                                onClick={() =>
+                                  handleCopyCode(coupon.code)
+                                }
+                                className="shrink-0 rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600"
+                              >
+                                <Copy size={15} />
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                handleApplyCoupon(coupon.code)
+                              }
+                              className="shrink-0 rounded-xl bg-slate-900 px-3 py-2 text-[11px] font-bold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {validateMutation.isPending
+                                ? "Applying..."
+                                : "Apply Coupon"}
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    )}
+                  </div>
+                ) : (
+                  <p className="py-3 text-center text-xs text-slate-500">
+                    No coupons available for this plan.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
 
       </div>
 
@@ -511,7 +718,7 @@ function CouponSection({
               disabled={
                 busy || !couponCode.trim()
               }
-              onClick={handleApplyCoupon}
+              onClick={() => handleApplyCoupon()}
               className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-3 text-xs font-bold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
             >
               {validateMutation.isPending ? (
@@ -926,7 +1133,7 @@ function ActiveSubscriptionCard({
 
             </div>
 
-            <div className="h-2.5 overflow-hidden rounded-full bg-white/15">
+            {/* <div className="h-2.5 overflow-hidden rounded-full bg-white/15">
 
               <div
                 style={{
@@ -935,7 +1142,7 @@ function ActiveSubscriptionCard({
                 className="h-full rounded-full bg-emerald-400 transition-all duration-500"
               />
 
-            </div>
+            </div> */}
 
           </div>
 

@@ -10,6 +10,7 @@ import {
   updateCouponStatusController,
   deleteCouponController,
   getCouponUsagesController,
+  getAvailableCouponsController,
   validateCouponController,
 } from "../controllers/coupon.controller.js";
 
@@ -20,6 +21,7 @@ import {
   couponIdParamSchema,
   adminCouponQuerySchema,
   couponUsageQuerySchema,
+  availableCouponsQuerySchema,
   validateCouponSchema,
 } from "../validations/coupon.validation.js";
 
@@ -200,6 +202,20 @@ router.delete(
 );
 
 // ==================== CUSTOMER ROUTES ====================
+
+// Get active coupons available for a subscription plan
+// GET /api/coupons/available
+
+router.get(
+  "/available",
+  authMiddleware,
+  customerOnly,
+  validateRequest(
+    availableCouponsQuerySchema,
+    "query"
+  ),
+  getAvailableCouponsController
+);
 
 // Validate coupon and calculate discount
 // POST /api/coupons/validate

@@ -30,6 +30,12 @@ export const COUPON_QUERY_KEYS = {
     id,
   ],
 
+  available: (planId) => [
+    "coupons",
+    "available",
+    planId,
+  ],
+
   usages: (id, params) => [
     "coupons",
     "admin",
@@ -170,6 +176,19 @@ const validateCoupon = async (payload) => {
 
       couponCode:
         payload.couponCode.trim().toUpperCase(),
+    }
+  );
+
+  return data;
+};
+
+const getAvailableCoupons = async (planId) => {
+  const { data } = await apiClient.get(
+    "/coupons/available",
+    {
+      params: {
+        planId,
+      },
     }
   );
 
@@ -385,6 +404,26 @@ export const useDeleteCoupon = () => {
 // ============================================
 // CUSTOMER VALIDATE COUPON MUTATION
 // ============================================
+
+export const useAvailableCoupons = (
+  planId,
+  options = {}
+) => {
+  return useQuery({
+    queryKey:
+      COUPON_QUERY_KEYS.available(planId),
+
+    queryFn: () =>
+      getAvailableCoupons(planId),
+
+    enabled:
+      Boolean(planId) && options.enabled !== false,
+
+    staleTime: 60 * 1000,
+
+    retry: false,
+  });
+};
 
 export const useValidateCoupon = () => {
   return useMutation({

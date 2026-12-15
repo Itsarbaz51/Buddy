@@ -312,3 +312,11 @@ export const validateCouponSchema = z
     couponCode: couponCodeSchema,
   })
   .strict();
+
+// ==================== CUSTOMER AVAILABLE COUPONS ====================
+
+export const availableCouponsQuerySchema = z
+  .object({
+    planId: z.string().uuid("Invalid subscription plan ID"),
+  })
+  .strict();

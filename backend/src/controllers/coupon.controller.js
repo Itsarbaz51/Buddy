@@ -6,6 +6,7 @@ import {
   updateCouponStatus,
   deleteCoupon,
   getCouponUsages,
+  getAvailableCoupons,
   validateCoupon,
 } from "../services/coupon.service.js";
 
@@ -301,6 +302,33 @@ export const validateCouponController = async (
       res,
       error,
       "Failed to validate coupon."
+    );
+  }
+};
+
+// GET /api/coupons/available
+
+export const getAvailableCouponsController = async (
+  req,
+  res
+) => {
+  try {
+    const coupons = await getAvailableCoupons(
+      req.query.planId
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Available coupons fetched successfully.",
+      data: {
+        coupons,
+      },
+    });
+  } catch (error) {
+    return handleError(
+      res,
+      error,
+      "Failed to fetch available coupons."
     );
   }
 };

@@ -1939,6 +1939,78 @@ export const validateCoupon = async (
 };
 
 // ============================================================
+// CUSTOMER: GET AVAILABLE COUPONS FOR A PLAN
+// ============================================================
+
+export const getAvailableCoupons = async (planId) => {
+  const now = new Date();
+
+  const coupons = await prisma.coupon.findMany({
+    where: {
+      isActive: true,
+      startsAt: {
+        lte: now,
+      },
+      AND: [
+        {
+          OR: [
+            {
+              expiresAt: null,
+            },
+            {
+              expiresAt: {
+                gt: now,
+              },
+            },
+          ],
+        },
+        {
+          OR: [
+            {
+              applicableToAllPlans: true,
+            },
+            {
+              couponPlans: {
+                some: {
+                  planId,
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    select: {
+      id: true,
+      code: true,
+      title: true,
+      description: true,
+      discountType: true,
+      discountValue: true,
+      maxDiscountAmount: true,
+      minPurchaseAmount: true,
+      expiresAt: true,
+      firstPurchaseOnly: true,
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+
+  return coupons.map((coupon) => ({
+    ...coupon,
+    discountValue: Number(coupon.discountValue),
+    maxDiscountAmount:
+      coupon.maxDiscountAmount === null
+        ? null
+        : Number(coupon.maxDiscountAmount),
+    minPurchaseAmount: Number(
+      coupon.minPurchaseAmount
+    ),
+  }));
+};
+
+// ============================================================
 // INTERNAL: RESERVE COUPON FOR SUBSCRIPTION PURCHASE
 // ============================================================
 
