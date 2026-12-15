@@ -33,6 +33,7 @@ const userSelect = {
   id: true,
   name: true,
   profilePhoto: true,
+  lastSeenAt: true,
 };
 
 const callInclude = {

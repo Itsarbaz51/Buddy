@@ -18,7 +18,7 @@ import { useSocket } from "../../context/SocketContext";
 import BuddyHeader from "../../components/BuddyHeader";
 import StatusBadge from "../../components/StatusBadge";
 import { COLORS, SHADOWS } from "../../theme/colors";
-import { formatDateTime } from "../../utils/formatters";
+import { formatDateTime, formatLastSeen } from "../../utils/formatters";
 
 const formatDuration = (seconds = 0) => {
   const mins = Math.floor(seconds / 60);
@@ -212,7 +212,7 @@ export default function ConnectScreen({ navigation }) {
                           { color: item.isOnline ? COLORS.emerald : COLORS.textMuted },
                         ]}
                       >
-                        {item.isOnline ? "Online now" : "Offline"}
+                        {item.isOnline ? "Online now" : formatLastSeen(item.lastSeenAt)}
                       </Text>
                     </View>
 
@@ -258,6 +258,16 @@ export default function ConnectScreen({ navigation }) {
             const peer = item.peer || item.receiver || item.caller || {};
             return (
               <View style={[styles.historyCard, SHADOWS.soft]}>
+                <View style={[
+                  styles.historyCallIcon,
+                  { backgroundColor: item.status === "MISSED" ? COLORS.redLight : COLORS.emeraldLight },
+                ]}>
+                  <Ionicons
+                    name={item.status === "MISSED" ? "call" : "call-outline"}
+                    size={17}
+                    color={item.status === "MISSED" ? COLORS.red : COLORS.emerald}
+                  />
+                </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.contactName}>{peer.name || "Call Session"}</Text>
                   <Text style={styles.historyMeta}>
@@ -382,6 +392,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
     marginBottom: 10,
+  },
+  historyCallIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
   },
   historyMeta: { fontSize: 12, color: COLORS.textSecondary, marginTop: 3 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },

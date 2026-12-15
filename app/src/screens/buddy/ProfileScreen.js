@@ -93,12 +93,6 @@ export default function ProfileScreen({ navigation }) {
               </Text>
             </View>
 
-            <View style={styles.verifyItem}>
-              <Ionicons name="shield-checkmark" size={16} color={COLORS.primary} />
-              <Text style={styles.verifyText}>
-                Role: {user?.role || "CUSTOMER"}
-              </Text>
-            </View>
           </View>
 
           {user?.phone ? (
@@ -158,20 +152,6 @@ export default function ProfileScreen({ navigation }) {
             <View style={{ flex: 1 }}>
               <Text style={styles.menuTitle}>My Subscription & Plans</Text>
               <Text style={styles.menuSub}>View active plan, coupons, and history</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => navigation.navigate("Availability")}
-            style={styles.menuRow}
-          >
-            <View style={[styles.menuIcon, { backgroundColor: COLORS.amberLight }]}>
-              <Ionicons name="calendar-outline" size={20} color={COLORS.amber} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.menuTitle}>Availability Schedule</Text>
-              <Text style={styles.menuSub}>Weekly hours and blocked dates</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
           </TouchableOpacity>

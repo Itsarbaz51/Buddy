@@ -1,17 +1,23 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
-import { AppState, Platform } from "react-native";
+import { Alert, AppState, NativeModules, Platform } from "react-native";
 import { io } from "socket.io-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { mediaDevices, RTCPeerConnection, RTCSessionDescription, RTCIceCandidate } from "react-native-webrtc";
+import InCallManager from "react-native-incall-manager";
 import { setAudioModeAsync } from "expo-audio";
 import * as Notifications from "expo-notifications";
 import { getSocketUrl } from "../config/env";
 import { getAccessTokenSync, loadAccessToken } from "../lib/cookieStore";
 import apiClient from "../lib/apiClient";
-import { registerCallPushNotifications } from "../lib/pushNotifications";
+import {
+  hasRegisteredCallPushToken,
+  registerCallPushNotifications,
+  registerNativeCallPushToken,
+} from "../lib/pushNotifications";
 import { useAuth } from "./AuthContext";
 
 const SocketContext = createContext(null);
+const hasNativeCallAudioManager = () => Boolean(NativeModules.InCallManager);
 
 export function SocketProvider({ children }) {
   const queryClient = useQueryClient();
@@ -22,18 +28,62 @@ export function SocketProvider({ children }) {
   const [socketError, setSocketError] = useState(null);
   const [incomingCall, setIncomingCall] = useState(null);
   const [activeCall, setActiveCall] = useState(null);
+  const [nativeCallKit, setNativeCallKit] = useState(null);
+  const [nativeIncomingCallId, setNativeIncomingCallId] = useState(null);
+  const [nativeActionVersion, setNativeActionVersion] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
+  const [isSpeakerOn, setIsSpeakerOn] = useState(false);
   const peerRef = useRef(null);
   const localStreamRef = useRef(null);
   const activeCallRef = useRef(null);
   const incomingCallRef = useRef(null);
   const pendingCandidatesRef = useRef([]);
+  const localCallNotificationsRef = useRef(new Map());
+  const nativeCallSessionsRef = useRef(new Map());
+  const nativeCallKitRef = useRef(null);
+  const nativeIncomingCallIdRef = useRef(null);
+  const nativeCallPushReadyRef = useRef(false);
+  const pendingNativeCallActionRef = useRef(null);
 
   const canConnect =
     isAuthenticated &&
     Boolean(user?.id) &&
     user?.role === "CUSTOMER" &&
     (!user?.status || user.status === "ACTIVE");
+
+  useEffect(() => {
+    if (!canConnect || Platform.OS === "web") return undefined;
+    let isCancelled = false;
+    let tokenSubscription = null;
+
+    const saveToken = (token) => {
+      if (!token || isCancelled) return;
+      void registerNativeCallPushToken(token).then(() => {
+        nativeCallPushReadyRef.current = true;
+      }).catch((error) => {
+        console.warn("Native call push token registration failed:", error?.message || error);
+      });
+    };
+
+    void import("expo-callkit-telecom").then((callKit) => {
+      if (isCancelled) return;
+      setNativeCallKit(callKit);
+      nativeCallKitRef.current = callKit;
+      tokenSubscription = callKit.addVoIPPushTokenUpdatedListener(saveToken);
+      callKit.registerVoIPPush();
+      saveToken(callKit.getVoIPPushToken());
+    }).catch((error) => {
+      console.warn("Native call UI is unavailable in this build:", error?.message || error);
+    });
+
+    return () => {
+      isCancelled = true;
+      tokenSubscription?.remove();
+      setNativeCallKit(null);
+      nativeCallKitRef.current = null;
+      nativeCallPushReadyRef.current = false;
+    };
+  }, [canConnect, user?.id]);
 
   const updateActiveCall = useCallback((call) => {
     activeCallRef.current = call;
@@ -43,6 +93,11 @@ export function SocketProvider({ children }) {
   const updateIncomingCall = useCallback((call) => {
     incomingCallRef.current = call;
     setIncomingCall(call);
+  }, []);
+
+  const updateNativeIncomingCallId = useCallback((callId) => {
+    nativeIncomingCallIdRef.current = callId;
+    setNativeIncomingCallId(callId);
   }, []);
 
   const cleanupMedia = useCallback(() => {
@@ -57,7 +112,44 @@ export function SocketProvider({ children }) {
     localStreamRef.current = null;
     pendingCandidatesRef.current = [];
     setIsMuted(false);
+    setIsSpeakerOn(false);
+    if (hasNativeCallAudioManager()) {
+      InCallManager.stopProximitySensor();
+      InCallManager.stop();
+    }
     void setAudioModeAsync({ allowsRecording: false, shouldRouteThroughEarpiece: false }).catch(() => {});
+  }, []);
+
+  const showIncomingCallNotification = useCallback(async (call) => {
+    if (!call?.id || localCallNotificationsRef.current.has(call.id)) return;
+    try {
+      if (nativeCallPushReadyRef.current) return;
+      if (await hasRegisteredCallPushToken()) return;
+      const notificationId = await Notifications.scheduleNotificationAsync({
+        content: {
+          title: `${call.caller?.name || "Buddy User"} is calling`,
+          body: "Incoming voice call",
+          sound: "call-ringtone.wav",
+          data: { type: "INCOMING_CALL", callId: call.id },
+        },
+        trigger: null,
+      });
+      localCallNotificationsRef.current.set(call.id, notificationId);
+    } catch (error) {
+      console.warn("Could not show the incoming call notification:", error?.message || error);
+    }
+  }, []);
+
+  const clearCallNotification = useCallback(async (callId) => {
+    const notificationId = localCallNotificationsRef.current.get(callId);
+    if (notificationId) {
+      localCallNotificationsRef.current.delete(callId);
+      await Notifications.dismissNotificationAsync(notificationId).catch(() => {});
+    }
+    const presented = await Notifications.getPresentedNotificationsAsync().catch(() => []);
+    await Promise.all(presented
+      .filter((item) => item.request.content.data?.callId === callId)
+      .map((item) => Notifications.dismissNotificationAsync(item.request.identifier).catch(() => {})));
   }, []);
 
   const getLocalAudioStream = useCallback(async () => {
@@ -66,8 +158,13 @@ export function SocketProvider({ children }) {
       allowsRecording: true,
       playsInSilentMode: true,
       interruptionMode: "doNotMix",
-      shouldRouteThroughEarpiece: false,
+      shouldRouteThroughEarpiece: true,
     });
+    if (hasNativeCallAudioManager()) {
+      InCallManager.start({ media: "audio" });
+      InCallManager.setSpeakerphoneOn(false);
+      InCallManager.startProximitySensor();
+    }
     const stream = await mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: false,
@@ -97,6 +194,13 @@ export function SocketProvider({ children }) {
     peer.onconnectionstatechange = () => {
       if (peer.connectionState === "connected" && activeCallRef.current?.id === call.id) {
         socketRef.current?.timeout(10000).emit("call:connected", { callId: call.id }, () => {});
+        const nativeCall = nativeCallSessionsRef.current.get(call.id);
+        if (nativeCall?.requestId) {
+          void nativeCallKitRef.current?.fulfillIncomingCallConnected(nativeCall.requestId).catch((error) => {
+            console.warn("Could not confirm the native call connection:", error?.message || error);
+          });
+          nativeCallSessionsRef.current.set(call.id, { ...nativeCall, requestId: null });
+        }
       } else if (["failed", "closed"].includes(peer.connectionState) && activeCallRef.current?.id === call.id) {
         socketRef.current?.timeout(10000).emit("call:end", { callId: call.id }, () => {});
         updateActiveCall(null);
@@ -118,6 +222,9 @@ export function SocketProvider({ children }) {
       setActiveCall(null);
       activeCallRef.current = null;
       incomingCallRef.current = null;
+      nativeCallSessionsRef.current.clear();
+      pendingNativeCallActionRef.current = null;
+      updateNativeIncomingCallId(null);
       cleanupMedia();
       return;
     }
@@ -132,6 +239,12 @@ export function SocketProvider({ children }) {
         const call = data?.data;
         if (call?.id && call.receiverId === user?.id && call.status === "RINGING") {
           updateIncomingCall(call);
+        } else {
+          const presented = await Notifications.getPresentedNotificationsAsync().catch(() => []);
+          await Promise.all(presented
+            .filter((item) => item.request.content.data?.type === "INCOMING_CALL")
+            .map((item) => Notifications.dismissNotificationAsync(item.request.identifier).catch(() => {})));
+          localCallNotificationsRef.current.clear();
         }
       } catch (error) {
         console.warn("Incoming call recovery failed:", error?.message || error);
@@ -147,6 +260,7 @@ export function SocketProvider({ children }) {
         if (!call || (call.callerId !== user?.id && call.receiverId !== user?.id)) return;
         if (call.status === "RINGING" && call.receiverId === user?.id) updateIncomingCall(call);
         else if (["ACCEPTED", "ONGOING"].includes(call.status)) updateActiveCall(call);
+        else await clearCallNotification(callId);
       } catch (error) {
         console.warn("Call notification could not be opened:", error?.message || error);
       }
@@ -210,6 +324,7 @@ export function SocketProvider({ children }) {
 
       client.on("call:incoming", (call) => {
         updateIncomingCall(call);
+        void showIncomingCallNotification(call);
         queryClient.invalidateQueries({ queryKey: ["calls", "history"] });
       });
 
@@ -257,17 +372,30 @@ export function SocketProvider({ children }) {
         catch (error) { console.error("Voice call network candidate failed:", error?.message || error); }
       });
 
-      client.on("call:updated", (call) => {
+      client.on("call:updated", async (call) => {
         queryClient.invalidateQueries({ queryKey: ["calls", "history"] });
         if (!call) return;
 
         if (["REJECTED", "MISSED", "CANCELLED", "COMPLETED", "FAILED", "BUSY"].includes(call.status)) {
+          void clearCallNotification(call.id);
+          const nativeCall = nativeCallSessionsRef.current.get(call.id);
+          if (nativeCall?.sessionId) {
+            const reason = call.status === "MISSED" ? "unanswered"
+              : call.status === "REJECTED" ? "declinedElsewhere"
+                : call.status === "FAILED" ? "failed" : "remoteEnded";
+            void nativeCallKitRef.current?.reportCallEnded(nativeCall.sessionId, reason).catch(() => {});
+            nativeCallSessionsRef.current.delete(call.id);
+          }
+          if (nativeIncomingCallIdRef.current === call.id) updateNativeIncomingCallId(null);
           if (incomingCallRef.current?.id === call.id) updateIncomingCall(null);
           if (activeCallRef.current?.id === call.id) {
             updateActiveCall(null);
             cleanupMedia();
           }
         } else if (["ACCEPTED", "ONGOING", "RINGING"].includes(call.status)) {
+          if (call.status === "ACCEPTED" || call.status === "ONGOING") {
+            void clearCallNotification(call.id);
+          }
           if (
             activeCallRef.current?.id === call.id ||
             (call.status === "ACCEPTED" && call.callerId === user?.id)
@@ -326,7 +454,7 @@ export function SocketProvider({ children }) {
       }
       if (socketRef.current === client) socketRef.current = null;
     };
-  }, [canConnect, user?.id, queryClient, cleanupMedia, updateActiveCall, updateIncomingCall, createPeerConnection]);
+  }, [canConnect, user?.id, queryClient, cleanupMedia, updateActiveCall, updateIncomingCall, updateNativeIncomingCallId, createPeerConnection, showIncomingCallNotification, clearCallNotification]);
 
   const emitWithAck = useCallback(
     (event, payload) => {
@@ -427,6 +555,101 @@ export function SocketProvider({ children }) {
     setIsMuted(nextMuted);
   }, [isMuted]);
 
+  const toggleSpeaker = useCallback(async () => {
+    if (Platform.OS === "android" && !hasNativeCallAudioManager()) {
+      Alert.alert("App update required", "Install the latest Buddy app build to switch call audio routes.");
+      return;
+    }
+    const nextSpeakerOn = !isSpeakerOn;
+    if (hasNativeCallAudioManager()) {
+      InCallManager.setSpeakerphoneOn(nextSpeakerOn);
+      if (nextSpeakerOn) InCallManager.stopProximitySensor();
+      else InCallManager.startProximitySensor();
+    }
+    await setAudioModeAsync({
+      allowsRecording: true,
+      playsInSilentMode: true,
+      interruptionMode: "doNotMix",
+      shouldRouteThroughEarpiece: !nextSpeakerOn,
+    }).catch(() => {});
+    setIsSpeakerOn(nextSpeakerOn);
+  }, [isSpeakerOn]);
+
+  useEffect(() => {
+    if (!canConnect || !nativeCallKit) return undefined;
+
+    const sessionAddedSub = nativeCallKit.addCallSessionAddedListener(({ session }) => {
+      const callId = session?.incomingCallEvent?.serverCallId;
+      if (!callId) return;
+      nativeCallSessionsRef.current.set(callId, { sessionId: session.id });
+      updateNativeIncomingCallId(callId);
+    });
+
+    const answeredSub = nativeCallKit.addCallAnsweredListener(async (event) => {
+      try {
+        const session = await nativeCallKit.getActiveCallSession();
+        const callId = session?.incomingCallEvent?.serverCallId
+          || [...nativeCallSessionsRef.current.entries()].find(([, item]) => item.sessionId === event.id)?.[0];
+        if (!callId) return;
+        const previous = nativeCallSessionsRef.current.get(callId) || { sessionId: event.id };
+        nativeCallSessionsRef.current.set(callId, { ...previous, sessionId: event.id, requestId: event.requestId });
+        updateNativeIncomingCallId(null);
+        pendingNativeCallActionRef.current = { type: "ANSWER", callId, requestId: event.requestId, sessionId: event.id };
+        setNativeActionVersion((version) => version + 1);
+      } catch (error) {
+        console.error("Could not prepare the answered native call:", error?.message || error);
+      }
+    });
+
+    const endedSub = nativeCallKit.addCallEndedListener(({ id, session }) => {
+      const callId = session?.incomingCallEvent?.serverCallId
+        || [...nativeCallSessionsRef.current.entries()].find(([, item]) => item.sessionId === id)?.[0];
+      if (!callId) return;
+      nativeCallSessionsRef.current.delete(callId);
+      updateNativeIncomingCallId(null);
+      pendingNativeCallActionRef.current = { type: "END", callId };
+      setNativeActionVersion((version) => version + 1);
+    });
+
+    return () => {
+      sessionAddedSub.remove();
+      answeredSub.remove();
+      endedSub.remove();
+    };
+  }, [canConnect, nativeCallKit, updateNativeIncomingCallId]);
+
+  useEffect(() => {
+    const action = pendingNativeCallActionRef.current;
+    if (!canConnect || !socketConnected || !action) return;
+    pendingNativeCallActionRef.current = null;
+
+    void (async () => {
+      try {
+        const { data } = await apiClient.get(`/calls/${action.callId}`);
+        const call = data?.data;
+        if (!call || call.receiverId !== user?.id) return;
+
+        if (action.type === "ANSWER") {
+          if (call.status !== "RINGING") {
+            await nativeCallKit?.failIncomingCallConnected(action.sessionId, action.requestId).catch(() => {});
+            return;
+          }
+          updateIncomingCall(call);
+          await acceptIncomingCall(call.id);
+        } else if (call.status === "RINGING") {
+          await rejectIncomingCall(call.id);
+        } else if (["ACCEPTED", "ONGOING"].includes(call.status)) {
+          await endActiveCall(call.id);
+        }
+      } catch (error) {
+        console.error("Native call action could not reach Buddy:", error?.message || error);
+        if (action.type === "ANSWER") {
+          await nativeCallKit?.failIncomingCallConnected(action.sessionId, action.requestId).catch(() => {});
+        }
+      }
+    })();
+  }, [canConnect, socketConnected, nativeActionVersion, user?.id, acceptIncomingCall, rejectIncomingCall, endActiveCall, updateIncomingCall, nativeCallKit]);
+
   return (
     <SocketContext.Provider
       value={{
@@ -435,8 +658,12 @@ export function SocketProvider({ children }) {
         socketError,
         incomingCall,
         activeCall,
+        isNativeIncomingCall: Boolean(nativeIncomingCallId && incomingCall?.id === nativeIncomingCallId),
         isMuted,
+        isSpeakerOn,
+        speakerRouteAvailable: Platform.OS === "ios" || (Platform.OS === "android" && hasNativeCallAudioManager()),
         toggleMute,
+        toggleSpeaker,
         setActiveCall: updateActiveCall,
         setIncomingCall,
         initiateCall,

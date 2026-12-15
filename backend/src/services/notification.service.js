@@ -1,5 +1,6 @@
 import { prisma } from "../config/db.js";
 import webPush from "../config/webPush.js";
+import { sendNativeCallEnded, sendNativeIncomingCall } from "./nativeCallPush.service.js";
 
 // ============================================
 // GET VAPID PUBLIC KEY
@@ -69,25 +70,31 @@ export const unsubscribeNotification = async (
     });
 };
 
-export const registerExpoPushToken = async (userId, token) => {
+export const registerExpoPushToken = async (userId, token, tokenType = "EXPO") => {
     return prisma.expoPushToken.upsert({
         where: { token },
-        update: { userId, isActive: true },
-        create: { userId, token, isActive: true },
+        update: { userId, tokenType, isActive: true },
+        create: { userId, token, tokenType, isActive: true },
         select: { id: true, isActive: true, createdAt: true },
     });
 };
 
-export const unregisterExpoPushToken = async (userId, token) => {
+export const unregisterExpoPushToken = async (userId, token, tokenType) => {
     return prisma.expoPushToken.updateMany({
-        where: { userId, token },
+        where: { userId, token, ...(tokenType ? { tokenType } : {}) },
         data: { isActive: false },
     });
 };
 
+export const registerNativeCallPushToken = async (userId, token, tokenType) =>
+    registerExpoPushToken(userId, token, tokenType);
+
+export const unregisterNativeCallPushToken = async (userId, token, tokenType) =>
+    unregisterExpoPushToken(userId, token, tokenType);
+
 const sendExpoPushToUser = async (userId, message) => {
     const tokens = await prisma.expoPushToken.findMany({
-        where: { userId, isActive: true, user: { status: "ACTIVE" } },
+        where: { userId, isActive: true, tokenType: "EXPO", user: { status: "ACTIVE" } },
         select: { id: true, token: true },
     });
     if (!tokens.length) return { total: 0, sent: 0, failed: 0 };
@@ -291,13 +298,19 @@ export const sendIncomingCallNotification = async (
             )}`,
     };
 
-    const [webPushResult, expoPushResult] = await Promise.allSettled([
-        sendNotificationToUser(
-            call.receiverId,
-            payload,
-            { TTL: remainingSeconds, urgency: "high" }
-        ),
-        sendExpoPushToUser(call.receiverId, {
+    const nativeCallTokens = await prisma.expoPushToken.findMany({
+        where: {
+            userId: call.receiverId,
+            isActive: true,
+            tokenType: { in: ["APNS_VOIP", "FCM"] },
+            user: { status: "ACTIVE" },
+        },
+        select: { token: true, tokenType: true },
+    });
+    const nativePushResult = await sendNativeIncomingCall(nativeCallTokens, call);
+    const expoPushPromise = nativePushResult.sent > 0
+        ? Promise.resolve({ total: 0, sent: 0, failed: 0 })
+        : sendExpoPushToUser(call.receiverId, {
             title: `Incoming ${callType} call`,
             body: `${callerName} is calling you...`,
             sound: "call-ringtone.wav",
@@ -313,15 +326,22 @@ export const sendIncomingCallNotification = async (
                 callerPhoto: call.caller?.profilePhoto || null,
                 expiresAt,
             },
-        }),
+        });
+    const [webPushResult, expoPushResult] = await Promise.allSettled([
+        sendNotificationToUser(
+            call.receiverId,
+            payload,
+            { TTL: remainingSeconds, urgency: "high" }
+        ),
+        expoPushPromise,
     ]);
 
     const webResult = webPushResult.status === "fulfilled" ? webPushResult.value : { total: 0, sent: 0, failed: 0 };
     const expoResult = expoPushResult.status === "fulfilled" ? expoPushResult.value : { total: 0, sent: 0, failed: 0 };
     return {
-        total: webResult.total + expoResult.total,
-        sent: webResult.sent + expoResult.sent,
-        failed: webResult.failed + expoResult.failed,
+        total: nativePushResult.total + webResult.total + expoResult.total,
+        sent: nativePushResult.sent + webResult.sent + expoResult.sent,
+        failed: nativePushResult.failed + webResult.failed + expoResult.failed,
     };
 };
 
@@ -334,6 +354,57 @@ export const sendCallEndedNotification = async (
 ) => {
     if (!call?.id || call.status === "RINGING") {
         return;
+    }
+
+    if (call.status === "MISSED") {
+        const callerName = call.caller?.name || "Buddy User";
+        const payload = {
+            type: "MISSED_CALL",
+            title: "Missed call",
+            body: `${callerName} tried to call you. Tap Connect to call back.`,
+            callId: call.id,
+            callerId: call.callerId,
+            callerName,
+            callType: call.type,
+            tag: `call-${call.id}`,
+            url: `/buddy/connect?callId=${encodeURIComponent(call.id)}`,
+        };
+        const nativeCallTokens = await prisma.expoPushToken.findMany({
+            where: {
+                userId: call.receiverId,
+                isActive: true,
+                tokenType: "FCM",
+                user: { status: "ACTIVE" },
+            },
+            select: { token: true, tokenType: true },
+        });
+        const [webPushResult, expoPushResult, nativeCallEndResult] = await Promise.allSettled([
+            sendNotificationToUser(call.receiverId, payload, { TTL: 86400, urgency: "high" }),
+            sendExpoPushToUser(call.receiverId, {
+                title: "Missed call",
+                body: `${callerName} tried to call you. Tap Connect to call back.`,
+                channelId: "calls",
+                priority: "high",
+                ttl: 86400,
+                data: {
+                    type: "MISSED_CALL",
+                    callId: call.id,
+                    callerId: call.callerId,
+                    callerName,
+                    callType: call.type,
+                    url: payload.url,
+                },
+            }),
+            sendNativeCallEnded(nativeCallTokens, call, "unanswered"),
+        ]);
+        const webResult = webPushResult.status === "fulfilled" ? webPushResult.value : { total: 0, sent: 0, failed: 0 };
+        const expoResult = expoPushResult.status === "fulfilled" ? expoPushResult.value : { total: 0, sent: 0, failed: 0 };
+        const nativeEndResult = nativeCallEndResult.status === "fulfilled" ? nativeCallEndResult.value : { total: 0, sent: 0, failed: 0 };
+        return {
+            total: webResult.total + expoResult.total + nativeEndResult.total,
+            sent: webResult.sent + expoResult.sent + nativeEndResult.sent,
+            failed: webResult.failed + expoResult.failed + nativeEndResult.failed,
+        };
     }
 
     const payload = {
@@ -353,7 +424,22 @@ export const sendCallEndedNotification = async (
         urgency: "high",
     };
 
+    const nativeTerminalStatuses = ["REJECTED", "CANCELLED", "COMPLETED", "FAILED", "BUSY"];
+    const nativeCallEndPromise = nativeTerminalStatuses.includes(call.status)
+        ? prisma.expoPushToken.findMany({
+            where: {
+                userId: call.receiverId,
+                isActive: true,
+                tokenType: "FCM",
+                user: { status: "ACTIVE" },
+            },
+            select: { token: true, tokenType: true },
+        }).then((tokens) => sendNativeCallEnded(tokens, call,
+            call.status === "REJECTED" ? "declinedElsewhere" : "remoteEnded"))
+        : Promise.resolve({ total: 0, sent: 0, failed: 0 });
+
     return Promise.allSettled([
+        nativeCallEndPromise,
         sendNotificationToUser(
             call.callerId,
             payload,
