@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import imageCompression from "browser-image-compression";
 
 import {
   Heart, UserRound, Mail, Phone, LockKeyhole,
@@ -85,8 +86,34 @@ const getErrorMessage = (
     return message;
   }
 
+  if (
+    error?.code === "ECONNABORTED" ||
+    error?.code === "ETIMEDOUT"
+  ) {
+    return "Request timed out. Please check your email for an OTP before trying again.";
+  }
+
+  if (error?.response?.status === 413) {
+    return "Upload size is too large. Please select smaller photos.";
+  }
+
+  if (error?.response?.status === 429) {
+    return "Too many requests. Please wait and try again.";
+  }
+
+  if (error?.response?.status === 504) {
+    return "The server took too long to respond.";
+  }
+
   if (error?.code === "ERR_NETWORK") {
-    return "Network error. Please check your internet connection.";
+    if (
+      typeof navigator !== "undefined" &&
+      !navigator.onLine
+    ) {
+      return "You are offline. Please check your internet connection.";
+    }
+
+    return "Unable to connect to the server. Please check your email for an OTP before retrying.";
   }
 
   return error?.message || fallback;
@@ -107,6 +134,40 @@ const getMaximumBirthDate = () => {
 };
 
 // ==================== IMAGE HELPERS ====================
+
+const compressRegistrationImage = async (file) => {
+  if (!file || !isValidImage(file)) {
+    throw new Error("Invalid image file.");
+  }
+
+  const options = {
+    maxSizeMB: 0.3,
+    maxWidthOrHeight: 1280,
+    useWebWorker: true,
+    initialQuality: 0.85,
+    maxIteration: 10,
+    fileType: file.type,
+  };
+
+  const compressedFile = await imageCompression(
+    file,
+    options
+  );
+
+  const optimizedFile =
+    compressedFile.size < file.size
+      ? compressedFile
+      : file;
+
+  return new File(
+    [optimizedFile],
+    file.name,
+    {
+      type: optimizedFile.type,
+      lastModified: file.lastModified,
+    }
+  );
+};
 
 const getFileKey = (file) =>
   `${file.name}-${file.size}-${file.lastModified}`;
@@ -776,7 +837,7 @@ function RegistrationSuccess({
             status={verificationStatus}
           />
 
-          {accountData?.id && (
+          {/* {accountData?.id && (
             <div className="rounded-xl border border-slate-100 bg-white p-3">
               <p className="text-xs text-slate-400">Account ID</p>
 
@@ -784,7 +845,7 @@ function RegistrationSuccess({
                 {accountData.id}
               </p>
             </div>
-          )}
+          )} */}
         </div>
       </div>
 
@@ -902,6 +963,18 @@ export default function RegisterPage() {
   const cameraRequestRef = useRef(0);
   const pageTopRef = useRef(null);
 
+  const [isCompressing, setIsCompressing] =
+    useState(false);
+
+  const [uploadProgress, setUploadProgress] =
+    useState(0);
+
+  const compressionLockRef = useRef(false);
+
+  const originalImageKeysRef = useRef(
+    new WeakMap()
+  );
+
   // ==================== API HOOKS ====================
 
   const {
@@ -926,7 +999,9 @@ export default function RegisterPage() {
   const {
     mutateAsync: register,
     isPending: isRegistering,
-  } = useRegister();
+  } = useRegister({
+    onUploadProgress: setUploadProgress,
+  });
 
   const {
     mutateAsync: verifyEmailOtp,
@@ -954,7 +1029,10 @@ export default function RegisterPage() {
       ? 2
       : 1;
 
-  const formBusy = isRegistering || showOtpForm;
+  const formBusy =
+    isRegistering ||
+    isCompressing ||
+    showOtpForm;
 
   const hasLocation =
     formData.latitude !== "" &&
@@ -1161,12 +1239,19 @@ export default function RegisterPage() {
 
   // ==================== PROFILE PHOTO ====================
 
-  const handleProfilePhotoChange = (event) => {
+  const handleProfilePhotoChange = async (event) => {
     const file = event.target.files?.[0] || null;
 
     event.target.value = "";
 
-    if (!file) return;
+    if (
+      !file ||
+      compressionLockRef.current ||
+      submitLockRef.current ||
+      formBusy
+    ) {
+      return;
+    }
 
     if (!isValidImage(file)) {
       toast.error(
@@ -1176,10 +1261,49 @@ export default function RegisterPage() {
       return;
     }
 
-    setProfilePhotoFile(file);
+    compressionLockRef.current = true;
+    setIsCompressing(true);
+
+    const toastId = toast.loading(
+      "Optimizing profile photo..."
+    );
+
+    try {
+      const compressedFile =
+        await compressRegistrationImage(file);
+
+      setProfilePhotoFile(compressedFile);
+
+      toast.success(
+        `Profile photo ready (${formatFileSize(
+          compressedFile.size
+        )})`,
+        {
+          id: toastId,
+        }
+      );
+    } catch {
+      toast.error(
+        "Unable to optimize photo. Please select another image.",
+        {
+          id: toastId,
+        }
+      );
+    } finally {
+      compressionLockRef.current = false;
+      setIsCompressing(false);
+    }
   };
 
   const handleRemoveProfilePhoto = () => {
+    if (
+      compressionLockRef.current ||
+      submitLockRef.current ||
+      formBusy
+    ) {
+      return;
+    }
+
     setProfilePhotoFile(null);
 
     if (profileInputRef.current) {
@@ -1194,16 +1318,27 @@ export default function RegisterPage() {
     setGalleryPhotoFiles(files);
   };
 
-  const handleGalleryPhotosChange = (event) => {
+  const handleGalleryPhotosChange = async (event) => {
     const selectedFiles = Array.from(
       event.target.files || []
     );
 
     event.target.value = "";
 
-    if (!selectedFiles.length) return;
+    if (
+      !selectedFiles.length ||
+      compressionLockRef.current ||
+      submitLockRef.current ||
+      formBusy
+    ) {
+      return;
+    }
 
-    if (selectedFiles.some((file) => !isValidImage(file))) {
+    if (
+      selectedFiles.some(
+        (file) => !isValidImage(file)
+      )
+    ) {
       toast.error(
         "Please select JPG, PNG or WEBP gallery images."
       );
@@ -1212,22 +1347,35 @@ export default function RegisterPage() {
     }
 
     const previousFiles = galleryFilesRef.current;
-    const updatedFiles = [...previousFiles];
 
     const existingKeys = new Set(
-      previousFiles.map(getFileKey)
+      previousFiles.map(
+        (file) =>
+          originalImageKeysRef.current.get(file) ||
+          getFileKey(file)
+      )
     );
 
-    selectedFiles.forEach((file) => {
+    const uniqueFiles = [];
+
+    for (const file of selectedFiles) {
       const key = getFileKey(file);
 
       if (!existingKeys.has(key)) {
         existingKeys.add(key);
-        updatedFiles.push(file);
+        uniqueFiles.push(file);
       }
-    });
+    }
 
-    if (updatedFiles.length > MAX_GALLERY_PHOTOS) {
+    if (!uniqueFiles.length) {
+      toast.error("These photos are already selected.");
+      return;
+    }
+
+    if (
+      previousFiles.length + uniqueFiles.length >
+      MAX_GALLERY_PHOTOS
+    ) {
       toast.error(
         `You can upload a maximum of ${MAX_GALLERY_PHOTOS} gallery photos.`
       );
@@ -1235,22 +1383,73 @@ export default function RegisterPage() {
       return;
     }
 
-    const addedCount =
-      updatedFiles.length - previousFiles.length;
+    compressionLockRef.current = true;
+    setIsCompressing(true);
 
-    if (!addedCount) {
-      toast.error("These photos are already selected.");
-      return;
-    }
-
-    updateGalleryFiles(updatedFiles);
-
-    toast.success(
-      `${addedCount} photo(s) added successfully.`
+    const toastId = toast.loading(
+      "Optimizing gallery photos..."
     );
+
+    try {
+      const compressedFiles = [];
+
+      // Sequential compression prevents excessive
+      // memory usage on low-end mobile devices.
+
+      for (let index = 0; index < uniqueFiles.length; index++) {
+        toast.loading(
+          `Optimizing photo ${index + 1} of ${uniqueFiles.length}...`,
+          {
+            id: toastId,
+          }
+        );
+
+        const originalFile = uniqueFiles[index];
+
+        const compressedFile =
+          await compressRegistrationImage(originalFile);
+
+        originalImageKeysRef.current.set(
+          compressedFile,
+          getFileKey(originalFile)
+        );
+
+        compressedFiles.push(compressedFile);
+      }
+
+      updateGalleryFiles([
+        ...previousFiles,
+        ...compressedFiles,
+      ]);
+
+      toast.success(
+        `${compressedFiles.length} photo(s) optimized successfully.`,
+        {
+          id: toastId,
+        }
+      );
+    } catch {
+      toast.error(
+        "Unable to optimize gallery photos. Please try again.",
+        {
+          id: toastId,
+        }
+      );
+    } finally {
+      compressionLockRef.current = false;
+      setIsCompressing(false);
+    }
   };
 
   const handleRemoveGalleryPhoto = (index) => {
+    if (
+      compressionLockRef.current ||
+      submitLockRef.current ||
+      formBusy
+    ) {
+      return;
+    }
+
     updateGalleryFiles(
       galleryFilesRef.current.filter(
         (_, fileIndex) => fileIndex !== index
@@ -1259,6 +1458,14 @@ export default function RegisterPage() {
   };
 
   const handleClearGallery = () => {
+    if (
+      compressionLockRef.current ||
+      submitLockRef.current ||
+      formBusy
+    ) {
+      return;
+    }
+
     updateGalleryFiles([]);
 
     if (galleryInputRef.current) {
@@ -1268,7 +1475,16 @@ export default function RegisterPage() {
 
   const openGalleryPicker = () => {
     if (
-      galleryFilesRef.current.length >= MAX_GALLERY_PHOTOS
+      compressionLockRef.current ||
+      submitLockRef.current ||
+      formBusy
+    ) {
+      return;
+    }
+
+    if (
+      galleryFilesRef.current.length >=
+      MAX_GALLERY_PHOTOS
     ) {
       toast.error("Maximum 5 gallery photos allowed.");
       return;
@@ -1522,6 +1738,17 @@ export default function RegisterPage() {
     event.preventDefault();
 
     if (
+      compressionLockRef.current ||
+      isCompressing
+    ) {
+      toast.error(
+        "Please wait while your photos are being optimized."
+      );
+
+      return;
+    }
+
+    if (
       submitLockRef.current ||
       isRegistering ||
       showOtpForm ||
@@ -1585,6 +1812,8 @@ export default function RegisterPage() {
     submitLockRef.current = true;
 
     try {
+      setUploadProgress(0);
+
       const response = await register(payload);
 
       if (response?.success === false) {
@@ -2637,6 +2866,69 @@ export default function RegisterPage() {
                 </div>
 
                 {/* SUBMIT BUTTON */}
+
+                {(isRegistering || isCompressing) && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="mb-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-4"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-blue-600 shadow-sm">
+                        <Loader2
+                          size={22}
+                          className="animate-spin"
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <h4 className="text-sm font-bold text-slate-900">
+                          {isCompressing
+                            ? "Optimizing your photos"
+                            : uploadProgress === 100
+                              ? "Processing registration"
+                              : "Uploading your details"}
+                        </h4>
+
+                        <p className="mt-1 text-xs leading-5 text-slate-500">
+                          {isCompressing
+                            ? "Preparing your images for faster upload."
+                            : uploadProgress === 100
+                              ? "Waiting for OTP confirmation."
+                              : "Please keep this page open."}
+                        </p>
+                      </div>
+
+                      {isRegistering && (
+                        <span className="text-sm font-bold text-blue-600">
+                          {uploadProgress}%
+                        </span>
+                      )}
+                    </div>
+
+                    {isRegistering && (
+                      <div
+                        role="progressbar"
+                        aria-label="Registration upload"
+                        aria-valuenow={uploadProgress}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        className="mt-4 h-2.5 overflow-hidden rounded-full bg-blue-100"
+                      >
+                        <div
+                          className="h-full rounded-full bg-linear-to-r from-blue-600 to-violet-600 transition-all duration-300"
+                          style={{
+                            width: `${uploadProgress}%`,
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    <p className="mt-3 text-xs text-slate-500">
+                      Please do not refresh or close this page.
+                    </p>
+                  </div>
+                )}
 
                 <button
                   type="submit"
