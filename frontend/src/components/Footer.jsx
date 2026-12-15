@@ -4,13 +4,11 @@ import Image from "next/image";
 
 import {
   Heart,
-  ArrowUpRight,
   ArrowUp,
+  ArrowUpRight,
   ShieldCheck,
+  Mail,
   MapPin,
-  UsersRound,
-  Compass,
-  CircleHelp,
 } from "lucide-react";
 
 import { AuroraText } from "./ui/aurora-text";
@@ -21,33 +19,95 @@ import { AuroraText } from "./ui/aurora-text";
 
 const exploreLinks = [
   { name: "Home", href: "/#home" },
-  { name: "Explore Experiences", href: "/#explore" },
+  { name: "Explore", href: "/#explore" },
   { name: "How It Works", href: "/#how-it-works" },
-  { name: "About Buddy", href: "/#about" },
+  { name: "About Us", href: "/#about" },
 ];
 
 const accountLinks = [
-  { name: "Create Account", href: "/register" },
   { name: "Login", href: "/login" },
+  { name: "Create Account", href: "/register" },
   { name: "Become a Companion", href: "/register" },
-  { name: "Find a Companion", href: "/register" },
 ];
 
 const supportLinks = [
-  { name: "Frequently Asked Questions", href: "/#faq" },
-  { name: "Safety Information", href: "/#faq" },
-  { name: "Membership Information", href: "/#faq" },
-  { name: "Contact & Support", href: "/#contact" },
+  { name: "FAQs", href: "/#faq" },
+  {
+    name: "Terms & Conditions",
+    href: "/terms-and-conditions",
+  },
+  {
+    name: "Privacy Policy",
+    href: "/privacy-policy",
+  },
 ];
 
 // ============================================
-// FIX: CACHE CURRENT YEAR FOR NEXT.JS 16
+// CURRENT YEAR - NEXT.JS 16
 // ============================================
 
 async function getCurrentYear() {
   "use cache";
 
   return new Date().getFullYear();
+}
+
+// ============================================
+// INSTAGRAM ICON
+// ============================================
+
+function InstagramIcon({ size = 18 }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2" y="2" width="20" height="20" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle
+        cx="17.5"
+        cy="6.5"
+        r="1"
+        fill="currentColor"
+        stroke="none"
+      />
+    </svg>
+  );
+}
+
+// ============================================
+// REUSABLE FOOTER LINKS
+// ============================================
+
+function FooterLinks({ title, links }) {
+  return (
+    <div className="min-w-0">
+      <h3 className="text-sm font-bold text-white">
+        {title}
+      </h3>
+
+      <ul className="mt-4 space-y-2.5">
+        {links.map((link) => (
+          <li key={link.name}>
+            <Link
+              href={link.href}
+              className="text-sm leading-6 text-slate-400 transition hover:text-violet-300"
+            >
+              {link.name}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 // ============================================
@@ -60,24 +120,23 @@ export default async function Footer() {
   return (
     <footer
       id="contact"
-      className="relative scroll-mt-24 overflow-hidden bg-[#0b1020] text-white"
+      className="scroll-mt-24 bg-[#0b1020] text-white"
     >
-      {/* BACKGROUND GLOW */}
+      <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 sm:pt-10 lg:px-8">
 
-      <div className="pointer-events-none absolute -right-40 -top-40 h-96 w-96 rounded-full bg-violet-600/10 blur-[100px]" />
-
-      <div className="pointer-events-none absolute -bottom-40 -left-40 h-96 w-96 rounded-full bg-blue-600/10 blur-[100px]" />
-
-      <div className="relative mx-auto max-w-7xl px-4 pt-12 sm:px-6 sm:pt-16 lg:px-8">
+        {/* ============================================ */}
         {/* MAIN FOOTER */}
+        {/* ============================================ */}
 
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:gap-8">
+        <div className="grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 sm:gap-8 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1.6fr]">
+
           {/* BRAND INFORMATION */}
 
-          <div className="min-w-0">
+          <div className="col-span-2 min-w-0 sm:col-span-3 lg:col-span-1">
+
             <Link
               href="/#home"
-              className="inline-flex items-center gap-3"
+              className="inline-flex items-center gap-1"
             >
               <div className="-ml-3 -translate-y-1 flex h-14 w-14 shrink-0 items-center justify-center sm:-ml-5 sm:h-16 sm:w-16">
                 <Image
@@ -85,12 +144,11 @@ export default async function Footer() {
                   alt="Buddy Logo"
                   width={64}
                   height={64}
-                  priority
                   className="h-full w-full object-contain"
                 />
               </div>
 
-              <div>
+              <div className="leading-tight">
                 <h2 className="text-2xl font-black tracking-tight">
                   <AuroraText>Buddy</AuroraText>
                 </h2>
@@ -101,192 +159,181 @@ export default async function Footer() {
               </div>
             </Link>
 
-            <p className="mt-6 max-w-sm text-sm leading-7 text-slate-400">
-              Discover meaningful connections, share
-              memorable experiences and enjoy respectful
-              social companionship with Buddy.
+            <p className="mt-2 max-w-xs text-sm leading-6 text-slate-400">
+              Meaningful connections and memorable
+              experiences with respectful companionship.
             </p>
 
-            <div className="mt-5 flex items-center gap-2 text-sm text-slate-400">
+            <div className="mt-3 flex items-center gap-2 text-xs text-slate-400">
               <MapPin
-                size={17}
-                className="text-violet-400"
+                size={15}
+                className="shrink-0 text-violet-400"
               />
 
-              Made for connections in India.
+              Made for India.
             </div>
 
-            <Link
+            {/* <Link
               href="/register"
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-blue-600 to-violet-600 px-5 py-3 text-sm font-bold text-white transition hover:-translate-y-1"
+              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-violet-700"
             >
               Join Buddy
+              <ArrowUpRight size={15} />
+            </Link> */}
 
-              <ArrowUpRight size={17} />
-            </Link>
           </div>
 
           {/* EXPLORE LINKS */}
 
-          <div>
-            <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-white">
-              <Compass
-                size={17}
-                className="text-violet-400"
-              />
-
-              Explore
-            </h3>
-
-            <div className="mt-5 space-y-4">
-              {exploreLinks.map((link) => (
-                <Link
-                  key={link.name}
-                  href={link.href}
-                  className="group flex w-fit items-center gap-2 text-sm text-slate-400 transition hover:text-violet-300"
-                >
-                  {link.name}
-
-                  <ArrowUpRight
-                    size={13}
-                    className="opacity-0 transition group-hover:opacity-100"
-                  />
-                </Link>
-              ))}
-            </div>
-          </div>
+          <FooterLinks
+            title="Explore"
+            links={exploreLinks}
+          />
 
           {/* ACCOUNT LINKS */}
 
-          <div>
-            <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-white">
-              <UsersRound
-                size={17}
-                className="text-violet-400"
-              />
+          <FooterLinks
+            title="Your Account"
+            links={accountLinks}
+          />
 
-              Your Account
-            </h3>
+          {/* LEGAL & SUPPORT LINKS */}
 
-            <div className="mt-5 space-y-4">
-              {accountLinks.map((link) => (
-                <Link
-                  key={link.name}
-                  href={link.href}
-                  className="group flex w-fit items-center gap-2 text-sm text-slate-400 transition hover:text-violet-300"
-                >
-                  {link.name}
+          {/* <FooterLinks
+            title="Help & Legal"
+            links={supportLinks}
+          /> */}
 
-                  <ArrowUpRight
-                    size={13}
-                    className="opacity-0 transition group-hover:opacity-100"
-                  />
-                </Link>
-              ))}
-            </div>
-          </div>
+          {/* ============================================ */}
+          {/* CONTACT INFORMATION */}
+          {/* ============================================ */}
 
-          {/* HELP AND SUPPORT */}
+          <div className="col-span-2 min-w-0 sm:col-span-3 lg:col-span-1">
 
-          <div>
-            <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-white">
-              <CircleHelp
-                size={17}
-                className="text-violet-400"
-              />
-
-              Help & Support
-            </h3>
-
-            <div className="mt-5 space-y-4">
-              {supportLinks.map((link) => (
-                <Link
-                  key={link.name}
-                  href={link.href}
-                  className="group flex w-fit items-center gap-2 text-sm text-slate-400 transition hover:text-violet-300"
-                >
-                  {link.name}
-
-                  <ArrowUpRight
-                    size={13}
-                    className="opacity-0 transition group-hover:opacity-100"
-                  />
-                </Link>
-              ))}
-            </div>
-
-            <p className="mt-5 text-xs leading-6 text-slate-500">
-              Visit our FAQ for information about
-              accounts, bookings and memberships.
-            </p>
-          </div>
-        </div>
-
-        {/* SAFETY NOTICE */}
-
-        <div className="mt-10 flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/5 p-4 sm:mt-12 sm:flex-row sm:items-center sm:p-5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-400">
-            <ShieldCheck size={26} />
-          </div>
-
-          <div className="min-w-0 flex-1">
             <h3 className="text-sm font-bold text-white">
-              A respectful space for everyone.
+              Connect With Us
             </h3>
 
-            <p className="mt-1 text-xs leading-6 text-slate-400">
-              BuddyGFBF is a non-sexual social
-              companionship platform exclusively for
-              adults aged 18 and above. All interactions
-              must respect consent, personal boundaries
-              and applicable laws.
-            </p>
+            <div className="mt-4 flex flex-col gap-4">
+
+              {/* EMAIL SUPPORT */}
+
+              <a
+                href="mailto:info.buddy.companion@gmail.com"
+                className="group flex min-w-0 items-start gap-2.5"
+              >
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-500/10 text-violet-400 transition group-hover:bg-violet-500/20">
+                  <Mail size={18} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-slate-300">
+                    Email Support
+                  </p>
+
+                  <p className="mt-1 wrap-anywhere text-xs leading-5 text-slate-400 transition group-hover:text-violet-300">
+                    info.buddy.companion@gmail.com
+                  </p>
+                </div>
+              </a>
+
+              {/* INSTAGRAM */}
+
+              <a
+                href="https://www.instagram.com/buddy.companions"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Follow Buddy on Instagram"
+                className="group flex min-w-0 items-center gap-2.5"
+              >
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-pink-500/10 text-pink-400 transition group-hover:bg-pink-500/20">
+                  <InstagramIcon size={19} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-slate-300">
+                    Instagram
+                  </p>
+
+                  <p className="mt-1 wrap-anywhere text-xs text-slate-400 transition group-hover:text-pink-300">
+                    @buddy.companions
+                  </p>
+                </div>
+
+                <ArrowUpRight
+                  size={14}
+                  className="shrink-0 text-slate-500 transition group-hover:text-pink-400"
+                />
+              </a>
+
+            </div>
+
           </div>
 
-          <span className="flex w-fit shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold text-slate-300">
-            <ShieldCheck
-              size={15}
-              className="text-emerald-400"
-            />
-
-            Adults 18+
-          </span>
         </div>
 
-        {/* COPYRIGHT SECTION */}
+        {/* ============================================ */}
+        {/* SAFETY NOTICE */}
+        {/* ============================================ */}
 
-        <div className="mt-10 flex flex-col items-center justify-between gap-5 border-t border-white/10 py-6 text-center sm:flex-row sm:text-left">
+        <div className="mt-7 flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3 sm:mt-9 sm:items-center">
+
+          <ShieldCheck
+            size={21}
+            className="mt-0.5 shrink-0 text-emerald-400 sm:mt-0"
+          />
+
+          <p className="text-xs leading-6 text-slate-400">
+            <span className="font-semibold text-slate-200">
+              Adults 18+.
+            </span>{" "}
+            BuddyGFBF is a non-sexual companionship
+            platform. Always respect consent, personal
+            boundaries and applicable laws.
+          </p>
+
+        </div>
+
+        {/* ============================================ */}
+        {/* COPYRIGHT SECTION */}
+        {/* ============================================ */}
+
+        <div className="mt-5 flex flex-col items-center justify-between gap-4 border-t border-white/10 py-5 text-center sm:flex-row sm:text-left">
+
           <div>
-            <p className="text-xs leading-6 text-slate-400 sm:text-sm">
-              © {currentYear} BuddyGFBF.
-              All rights reserved.
+            <p className="text-xs text-slate-400">
+              © {currentYear} BuddyGFBF. All rights reserved.
             </p>
 
-            <p className="mt-1 flex flex-wrap items-center justify-center gap-1.5 text-xs text-slate-500 sm:justify-start">
+            <p className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-xs text-slate-500 sm:justify-start">
               Made with
 
               <Heart
-                size={13}
+                size={12}
                 fill="currentColor"
                 className="text-rose-500"
               />
 
-              for meaningful connections.
+              in India.
             </p>
           </div>
 
+          {/* BACK TO TOP */}
+
           <Link
             href="/#home"
-            className="group flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
+            className="group inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-slate-400 transition hover:bg-white/5 hover:text-white"
           >
             Back to Top
 
             <ArrowUp
-              size={16}
-              className="transition-transform group-hover:-translate-y-1"
+              size={15}
+              className="transition-transform group-hover:-translate-y-0.5"
             />
           </Link>
+
         </div>
+
       </div>
     </footer>
   );

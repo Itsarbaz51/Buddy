@@ -35,25 +35,25 @@ export default function BuddyFooter() {
           {/* Links */}
           <div className="flex flex-wrap items-center gap-5 text-sm text-slate-500">
             <Link
-              href="/terms"
+              href="/buddy/terms-conditions"
               className="transition hover:text-blue-600"
             >
               Terms & Conditions
             </Link>
 
             <Link
-              href="/privacy"
+              href="/buddy/privacy-policy"
               className="transition hover:text-blue-600"
             >
               Privacy Policy
             </Link>
 
-            <Link
+            {/* <Link
               href="/contact"
               className="transition hover:text-blue-600"
             >
               Contact Us
-            </Link>
+            </Link> */}
           </div>
         </div>
 
