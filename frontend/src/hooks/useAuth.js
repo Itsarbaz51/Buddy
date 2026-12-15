@@ -192,30 +192,37 @@ export const useLogin = () => {
 };
 
 // ============================================
-// CUSTOMER REGISTRATION
+// CUSTOMER REGISTRATION - OPTIMIZED
 // ============================================
 
-export const useRegister = () => {
+export const useRegister = (options = {}) => {
   return useMutation({
     mutationFn: async (payload) => {
-      const isFormData =
-        payload instanceof FormData;
-
       const { data } = await apiClient.post(
         AUTH_ENDPOINTS.register,
         payload,
         {
-          headers: isFormData
-            ? {
-              "Content-Type":
-                "multipart/form-data",
-            }
-            : undefined,
+          timeout: 120000,
+
+          onUploadProgress: (event) => {
+            if (!event.total) return;
+
+            const progress = Math.min(
+              100,
+              Math.round(
+                (event.loaded * 100) / event.total
+              )
+            );
+
+            options.onUploadProgress?.(progress);
+          },
         }
       );
 
       return data;
     },
+
+    retry: false,
   });
 };
 
