@@ -21,11 +21,6 @@ import {
   Globe,
 } from "lucide-react";
 
-export const metadata = {
-  title: "Terms & Conditions | Buddy",
-  description:
-    "Read the terms and conditions governing the use of the Buddy companionship platform.",
-};
 
 const sections = [
   {

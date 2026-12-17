@@ -1284,7 +1284,7 @@ function PlanDetails({ plan, publicPreview }) {
         </div>
       </div>
 
-      {/* Admin Metadata */}
+  
 
       {!publicPreview && (
         <div className="space-y-3 border-t border-slate-100 pt-5 text-sm">
