@@ -28,7 +28,7 @@ export const metadata = {
     title: "Buddy - Find Your Perfect Companion",
     description:
       "Find companions, manage bookings and stay connected with Buddy.",
-    images: ["https://buddy.axentralabs.in/og-image.png"],
+    images: ["https://buddy.axentralabs.in/og-image-share.jpg?v=2"],
   },
 
   appleWebApp: {
@@ -96,14 +96,14 @@ export default function RootLayout({ children }) {
         />
         <meta property="og:url" content="https://buddy.axentralabs.in/" />
         <meta property="og:site_name" content="Buddy" />
-        <meta property="og:image" content="https://buddy.axentralabs.in/og-image.png" />
-        <meta property="og:image:secure_url" content="https://buddy.axentralabs.in/og-image.png" />
-        <meta property="og:image:type" content="image/png" />
-        <meta property="og:image:width" content="1733" />
-        <meta property="og:image:height" content="907" />
+        <meta property="og:image" content="https://buddy.axentralabs.in/og-image-share.jpg?v=2" />
+        <meta property="og:image:secure_url" content="https://buddy.axentralabs.in/og-image-share.jpg?v=2" />
+        <meta property="og:image:type" content="image/jpeg" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
         <meta
           property="og:image:alt"
-          content="Buddy - Find companions and stay connected"
+          content="Buddy - Find your perfect companion"
         />
         <meta property="og:locale" content="en_US" />
         <meta property="og:type" content="website" />
