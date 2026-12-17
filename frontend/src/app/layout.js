@@ -23,23 +23,23 @@ export const metadata = {
 
   metadataBase: new URL("https://buddy.axentralabs.com"),
 
-  // openGraph: {
-  //   title: "Buddy - Find Your Perfect Companion",
-  //   description:
-  //     "Find companions, manage bookings and stay connected with Buddy.",
-  //   url: "https://buddy.axentralabs.com",
-  //   siteName: "Buddy",
-  //   images: [
-  //     {
-  //       url: "/og-image.png",
-  //       width: 1200,
-  //       height: 630,
-  //       alt: "Buddy - Find companions and stay connected",
-  //     },
-  //   ],
-  //   locale: "en_US",
-  //   type: "website",
-  // },
+  openGraph: {
+    title: "Buddy - Find Your Perfect Companion",
+    description:
+      "Find companions, manage bookings and stay connected with Buddy.",
+    url: "https://buddy.axentralabs.com",
+    siteName: "Buddy",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Buddy - Find companions and stay connected",
+      },
+    ],
+    locale: "en_US",
+    type: "website",
+  },
 
   twitter: {
     card: "summary_large_image",
