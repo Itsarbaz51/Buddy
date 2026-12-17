@@ -23,24 +23,6 @@ export const metadata = {
 
   metadataBase: new URL("https://buddy.axentralabs.com"),
 
-  openGraph: {
-    title: "Buddy - Find Your Perfect Companion",
-    description:
-      "Find companions, manage bookings and stay connected with Buddy.",
-    url: "https://buddy.axentralabs.com",
-    siteName: "Buddy",
-    images: [
-      {
-        url: "/og-image.png",
-        width: 1200,
-        height: 630,
-        alt: "Buddy - Find companions and stay connected",
-      },
-    ],
-    locale: "en_US",
-    type: "website",
-  },
-
   twitter: {
     card: "summary_large_image",
     title: "Buddy - Find Your Perfect Companion",
@@ -106,6 +88,24 @@ export default function RootLayout({ children }) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <meta property="og:title" content="Buddy - Find Your Perfect Companion" />
+        <meta
+          property="og:description"
+          content="Find companions, manage bookings and stay connected with Buddy."
+        />
+        <meta property="og:url" content="https://buddy.axentralabs.com" />
+        <meta property="og:site_name" content="Buddy" />
+        <meta property="og:image" content="https://buddy.axentralabs.com/og-image.png" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta
+          property="og:image:alt"
+          content="Buddy - Find companions and stay connected"
+        />
+        <meta property="og:locale" content="en_US" />
+        <meta property="og:type" content="website" />
+      </head>
       <body className="min-h-full flex flex-col">
         <Providers>
           {children}
