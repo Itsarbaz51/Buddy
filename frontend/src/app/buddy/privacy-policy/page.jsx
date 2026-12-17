@@ -27,16 +27,6 @@ import {
 } from "lucide-react";
 
 // ============================================
-// SEO METADATA
-// ============================================
-
-export const metadata = {
-  title: "Privacy Policy | Buddy",
-  description:
-    "Learn how Buddy collects, uses, protects and manages your personal information when you use our companionship platform.",
-};
-
-// ============================================
 // PRIVACY POLICY SECTIONS
 // ============================================
 
