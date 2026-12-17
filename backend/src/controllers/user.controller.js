@@ -210,7 +210,7 @@ export const updateVerificationStatus = async (req, res) => {
   try {
     const { status, rejectionReason } = req.body;
 
-    const user = await UserService.updateVerificationStatus(
+    const result = await UserService.updateVerificationStatus(
       req.params.id,
       status,
       rejectionReason
@@ -222,7 +222,7 @@ export const updateVerificationStatus = async (req, res) => {
         status === "APPROVED"
           ? "Customer identity verified successfully"
           : "Customer identity verification rejected",
-      data: { user },
+      data: result,
     });
   } catch (error) {
     return handleError(res, error);

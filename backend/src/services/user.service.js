@@ -1,6 +1,8 @@
 
 import bcrypt from "bcryptjs";
 import { prisma } from "../config/db.js";
+import imagekit from "../config/imagekit.js";
+import { sendEmail } from "../config/mailer.js";
 
 import { compareOtp } from "../utils/generateOtp.js";
 
@@ -12,6 +14,112 @@ import { completeRegistrationWithoutPayment } from "./registration-payment.servi
 
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
+
+const escapeHtml = (value = "") =>
+  String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;",
+  })[character]);
+
+const sendVerificationResultEmail = async ({
+  email,
+  name,
+  status,
+  rejectionReason,
+}) => {
+  const approved = status === "APPROVED";
+
+  await sendEmail({
+    to: email,
+    subject: approved
+      ? "Your Buddy identity verification was approved"
+      : "Your Buddy identity verification was rejected",
+    html: `
+      <!doctype html>
+      <html>
+        <body style="font-family:Arial,sans-serif;background:#f8fafc;padding:24px;color:#0f172a">
+          <div style="max-width:520px;margin:auto;background:#fff;border-radius:16px;padding:28px">
+            <h2>${approved ? "Verification approved" : "Verification rejected"}</h2>
+            <p>Hello ${escapeHtml(name || "there")},</p>
+            <p>${approved
+              ? "Your identity verification has been approved."
+              : "We could not approve your identity verification."}</p>
+            ${approved ? "" : `<p><strong>Reason:</strong> ${escapeHtml(rejectionReason)}</p>`}
+          </div>
+        </body>
+      </html>
+    `,
+  });
+};
+
+const deleteUserImagesFromImageKit = async ({
+  profilePhoto,
+  galleryPhotos,
+  verificationSelfieKey,
+}) => {
+  const normalizeUrl = (value) => {
+    if (typeof value !== "string") return null;
+    return value.split("?")[0].replace(/\/$/, "");
+  };
+
+  const getUrl = (value) =>
+    typeof value === "string"
+      ? value
+      : value && typeof value === "object"
+        ? value.url || value.secure_url || value.imageUrl || null
+        : null;
+
+  const galleryValues = Array.isArray(galleryPhotos)
+    ? galleryPhotos
+    : galleryPhotos && typeof galleryPhotos === "object"
+      ? [galleryPhotos]
+      : [];
+  const urlsToDelete = new Set(
+    [getUrl(profilePhoto), ...galleryValues.map(getUrl)]
+      .map(normalizeUrl)
+      .filter(Boolean)
+  );
+  const fileIdsToDelete = new Set(
+    verificationSelfieKey ? [verificationSelfieKey] : []
+  );
+
+  if (urlsToDelete.size > 0) {
+    let skip = 0;
+    let files;
+
+    do {
+      files = await imagekit.listFiles({ limit: 100, skip });
+      for (const file of files || []) {
+        if (urlsToDelete.has(normalizeUrl(file.url))) {
+          fileIdsToDelete.add(file.fileId);
+        }
+      }
+
+      skip += (files || []).length;
+    } while ((files || []).length === 100);
+  }
+
+  const deleteErrors = [];
+  for (const fileId of fileIdsToDelete) {
+    if (!fileId) continue;
+    try {
+      await imagekit.deleteFile(fileId);
+    } catch (error) {
+      const statusCode =
+        error?.statusCode || error?.response?.statusCode;
+      if (statusCode !== 404) {
+        deleteErrors.push(error);
+      }
+    }
+  }
+
+  if (deleteErrors.length > 0) {
+    throw deleteErrors[0];
+  }
+};
 
 const publicUserSelect = {
   id: true,
@@ -561,7 +669,12 @@ export const updateVerificationStatus = async (
     },
     select: {
       id: true,
+      name: true,
+      email: true,
       verificationStatus: true,
+      profilePhoto: true,
+      galleryPhotos: true,
+      verificationSelfieKey: true,
     },
   });
 
@@ -576,23 +689,61 @@ export const updateVerificationStatus = async (
     );
   }
 
-  return prisma.user.update({
-    where: { id: userId },
-    data: {
-      verificationStatus: status,
-      verifiedAt: status === "APPROVED" ? new Date() : null,
-      rejectionReason:
-        status === "REJECTED" ? rejectionReason.trim() : null,
-    },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      verificationStatus: true,
-      verifiedAt: true,
-      rejectionReason: true,
-    },
-  });
+  if (status === "APPROVED") {
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        verificationStatus: status,
+        verifiedAt: new Date(),
+        rejectionReason: null,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        verificationStatus: true,
+        verifiedAt: true,
+        rejectionReason: true,
+      },
+    });
+
+    try {
+      await sendVerificationResultEmail({
+        email: updatedUser.email,
+        name: updatedUser.name,
+        status,
+      });
+    } catch (error) {
+      console.error("Verification result email failed:", error?.message || error);
+    }
+
+    return { user: updatedUser, deleted: false };
+  }
+
+  try {
+    await sendVerificationResultEmail({
+      email: user.email,
+      name: user.name,
+      status,
+      rejectionReason: rejectionReason.trim(),
+    });
+  } catch (error) {
+    console.error("Verification result email failed:", error?.message || error);
+  }
+
+  try {
+    await deleteUserImagesFromImageKit({
+      profilePhoto: user.profilePhoto,
+      galleryPhotos: user.galleryPhotos,
+      verificationSelfieKey: user.verificationSelfieKey,
+    });
+  } catch (error) {
+    console.error("ImageKit cleanup failed:", error?.message || error);
+  }
+
+  await prisma.user.delete({ where: { id: userId } });
+
+  return { user: null, deleted: true };
 };
 
 
