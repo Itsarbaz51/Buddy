@@ -21,14 +21,14 @@ export const metadata = {
 
   manifest: "/manifest.json",
 
-  metadataBase: new URL("https://buddy.axentralabs.com"),
+  metadataBase: new URL("https://buddy.axentralabs.in"),
 
   twitter: {
     card: "summary_large_image",
     title: "Buddy - Find Your Perfect Companion",
     description:
       "Find companions, manage bookings and stay connected with Buddy.",
-    images: ["/og-image.png"],
+    images: ["https://buddy.axentralabs.in/og-image.png"],
   },
 
   appleWebApp: {
@@ -94,11 +94,13 @@ export default function RootLayout({ children }) {
           property="og:description"
           content="Find companions, manage bookings and stay connected with Buddy."
         />
-        <meta property="og:url" content="https://buddy.axentralabs.com" />
+        <meta property="og:url" content="https://buddy.axentralabs.in/" />
         <meta property="og:site_name" content="Buddy" />
-        <meta property="og:image" content="https://buddy.axentralabs.com/og-image.png" />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
+        <meta property="og:image" content="https://buddy.axentralabs.in/og-image.png" />
+        <meta property="og:image:secure_url" content="https://buddy.axentralabs.in/og-image.png" />
+        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:width" content="1733" />
+        <meta property="og:image:height" content="907" />
         <meta
           property="og:image:alt"
           content="Buddy - Find companions and stay connected"
