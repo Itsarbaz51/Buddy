@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "../context/AuthContext";
+import { useSocket } from "../context/SocketContext";
 import { COLORS } from "../theme/colors";
 
 import LoginScreen from "../screens/auth/LoginScreen";
@@ -28,6 +29,7 @@ const Tab = createBottomTabNavigator();
 
 function MainTabs() {
   const insets = useSafeAreaInsets();
+  const { unreadMissedCallCount } = useSocket();
 
   return (
     <Tab.Navigator
@@ -63,7 +65,17 @@ function MainTabs() {
     >
       <Tab.Screen name="HomeTab" component={HomeScreen} options={{ title: "Home" }} />
       <Tab.Screen name="BookingsTab" component={BookingsScreen} options={{ title: "Bookings" }} />
-      <Tab.Screen name="ConnectTab" component={ConnectScreen} options={{ title: "Connect" }} />
+      <Tab.Screen
+        name="ConnectTab"
+        component={ConnectScreen}
+        options={{
+          title: "Connect",
+          tabBarBadge: unreadMissedCallCount > 0
+            ? (unreadMissedCallCount > 99 ? "99+" : unreadMissedCallCount)
+            : undefined,
+          tabBarBadgeStyle: { backgroundColor: COLORS.red, color: COLORS.white, fontSize: 10 },
+        }}
+      />
       <Tab.Screen name="ProfileTab" component={ProfileScreen} options={{ title: "Profile" }} />
     </Tab.Navigator>
   );

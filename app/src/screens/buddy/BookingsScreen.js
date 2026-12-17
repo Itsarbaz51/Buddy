@@ -63,16 +63,34 @@ function MeetupCountdownCard({ booking }) {
     return () => clearInterval(timer);
   }, [booking?.meetupEndsAt]);
 
+  const startedAtMs = new Date(booking?.meetupStartedAt || 0).getTime();
+  const endsAtMs = new Date(booking?.meetupEndsAt || 0).getTime();
+  const durationMs = endsAtMs - startedAtMs;
+  const remainingPercentage = durationMs > 0
+    ? Math.min(100, Math.max(0, (remaining * 1000 / durationMs) * 100))
+    : 0;
+
   return (
     <View style={styles.meetupActiveCard}>
       <View style={styles.meetupHeaderRow}>
         <Ionicons name="time-outline" size={18} color={COLORS.emerald} />
         <Text style={styles.meetupTitle}>Meetup in progress</Text>
       </View>
+      <Text style={styles.meetupSub}>Remaining meetup time</Text>
       <Text style={styles.countdownText}>{formatCountdown(remaining)}</Text>
-      <Text style={styles.meetupSub}>
-        Started {formatTime(booking?.meetupStartedAt)} · Ends {formatTime(booking?.meetupEndsAt)}
-      </Text>
+      <View style={styles.meetupProgressTrack}>
+        <View style={[styles.meetupProgressFill, { width: `${remainingPercentage}%` }]} />
+      </View>
+      <View style={styles.meetupTimesRow}>
+        <View style={styles.meetupTimeBox}>
+          <Text style={styles.meetupTimeLabel}>Started at</Text>
+          <Text style={styles.meetupTimeValue}>{formatTime(booking?.meetupStartedAt)}</Text>
+        </View>
+        <View style={styles.meetupTimeBox}>
+          <Text style={styles.meetupTimeLabel}>Ends at</Text>
+          <Text style={styles.meetupTimeValue}>{formatTime(booking?.meetupEndsAt)}</Text>
+        </View>
+      </View>
     </View>
   );
 }
@@ -622,6 +640,12 @@ const styles = StyleSheet.create({
   meetupTitle: { fontSize: 14, fontWeight: "800", color: COLORS.emerald },
   countdownText: { fontSize: 32, fontWeight: "900", color: COLORS.emerald, marginVertical: 8 },
   meetupSub: { fontSize: 12, color: COLORS.textSecondary },
+  meetupProgressTrack: { width: "100%", height: 8, borderRadius: 99, backgroundColor: COLORS.emeraldLight, overflow: "hidden", marginTop: 10 },
+  meetupProgressFill: { height: "100%", borderRadius: 99, backgroundColor: COLORS.emerald },
+  meetupTimesRow: { width: "100%", flexDirection: "row", gap: 10, marginTop: 12 },
+  meetupTimeBox: { flex: 1, backgroundColor: COLORS.white, borderRadius: 10, padding: 10 },
+  meetupTimeLabel: { fontSize: 11, color: COLORS.textMuted },
+  meetupTimeValue: { marginTop: 4, fontSize: 13, fontWeight: "800", color: COLORS.text },
   actionsWrap: { marginTop: 16, gap: 10 },
   rowBtns: { flexDirection: "row", gap: 10, marginTop: 10 },
   emeraldBtn: {

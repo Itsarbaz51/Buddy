@@ -812,3 +812,27 @@ export const getCallHistory = async (userId, filters) => {
     },
   };
 };
+
+export const getMissedCallUnreadCount = async (userId) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { missedCallsViewedAt: true },
+  });
+  if (!user) return 0;
+
+  return prisma.call.count({
+    where: {
+      receiverId: userId,
+      status: "MISSED",
+      endedAt: { gt: user.missedCallsViewedAt },
+    },
+  });
+};
+
+export const markMissedCallsRead = async (userId) => {
+  await prisma.user.update({
+    where: { id: userId },
+    data: { missedCallsViewedAt: new Date() },
+  });
+  return 0;
+};

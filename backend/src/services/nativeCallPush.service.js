@@ -48,7 +48,7 @@ const getFcmAccessToken = async (serviceAccount) => {
   return fcmAccessToken;
 };
 
-const sendFcm = async (token, data, ttlSeconds = 45) => {
+const sendFcm = async (token, data, ttlSeconds = 45, notification = null) => {
   const serviceAccount = getServiceAccount();
   if (!serviceAccount?.project_id || !serviceAccount?.client_email || !serviceAccount?.private_key) {
     throw new Error("Firebase service account is not configured");
@@ -61,7 +61,16 @@ const sendFcm = async (token, data, ttlSeconds = 45) => {
       message: {
         token,
         data,
-        android: { priority: "HIGH", ttl: `${ttlSeconds}s` },
+        ...(notification ? { notification: { title: notification.title, body: notification.body } } : {}),
+        android: {
+          priority: "HIGH",
+          ttl: `${ttlSeconds}s`,
+          ...(notification ? { notification: {
+            channel_id: "calls",
+            sound: "default",
+            ...(Number.isInteger(notification.count) ? { notification_count: notification.count } : {}),
+          } } : {}),
+        },
       },
     }),
     signal: AbortSignal.timeout(8000),
@@ -168,4 +177,27 @@ export const sendNativeCallEnded = async (tokens, call, reason = "remoteEnded") 
     callEnded: JSON.stringify({ eventId: randomUUID(), serverCallId: call.id, reason }),
   };
   return reportResults(fcmTokens, (token) => sendFcm(token, data, 60), "FCM Call End Push");
+};
+
+export const sendNativeMissedCallNotification = async (tokens, call, unreadCount = 1) => {
+  const fcmTokens = tokens.filter((row) => row.tokenType === "FCM");
+  if (!fcmTokens.length) return { total: 0, sent: 0, failed: 0 };
+  const callerName = call.caller?.name || "Buddy User";
+  const data = {
+    messageType: "MISSED_CALL",
+    callId: call.id,
+    callerId: call.callerId,
+    callerName,
+    unreadCount: String(unreadCount),
+  };
+  return reportResults(fcmTokens, (token) => sendFcm(
+    token,
+    data,
+    86_400,
+    {
+      title: "Missed call",
+      body: `${callerName} tried to call you. Open Connect to call back.`,
+      count: unreadCount,
+    },
+  ), "FCM Missed Call Push");
 };

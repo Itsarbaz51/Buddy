@@ -1,6 +1,10 @@
 import { prisma } from "../config/db.js";
 import webPush from "../config/webPush.js";
-import { sendNativeCallEnded, sendNativeIncomingCall } from "./nativeCallPush.service.js";
+import {
+    sendNativeCallEnded,
+    sendNativeIncomingCall,
+    sendNativeMissedCallNotification,
+} from "./nativeCallPush.service.js";
 
 // ============================================
 // GET VAPID PUBLIC KEY
@@ -358,6 +362,19 @@ export const sendCallEndedNotification = async (
 
     if (call.status === "MISSED") {
         const callerName = call.caller?.name || "Buddy User";
+        const receiver = await prisma.user.findUnique({
+            where: { id: call.receiverId },
+            select: { missedCallsViewedAt: true },
+        });
+        const unreadCount = receiver
+            ? await prisma.call.count({
+                where: {
+                    receiverId: call.receiverId,
+                    status: "MISSED",
+                    endedAt: { gt: receiver.missedCallsViewedAt },
+                },
+            })
+            : 1;
         const payload = {
             type: "MISSED_CALL",
             title: "Missed call",
@@ -378,7 +395,7 @@ export const sendCallEndedNotification = async (
             },
             select: { token: true, tokenType: true },
         });
-        const [webPushResult, expoPushResult, nativeCallEndResult] = await Promise.allSettled([
+        const [webPushResult, expoPushResult, nativeCallEndResult, nativeMissedResult] = await Promise.allSettled([
             sendNotificationToUser(call.receiverId, payload, { TTL: 86400, urgency: "high" }),
             sendExpoPushToUser(call.receiverId, {
                 title: "Missed call",
@@ -386,6 +403,7 @@ export const sendCallEndedNotification = async (
                 channelId: "calls",
                 priority: "high",
                 ttl: 86400,
+                badge: unreadCount,
                 data: {
                     type: "MISSED_CALL",
                     callId: call.id,
@@ -396,14 +414,16 @@ export const sendCallEndedNotification = async (
                 },
             }),
             sendNativeCallEnded(nativeCallTokens, call, "unanswered"),
+            sendNativeMissedCallNotification(nativeCallTokens, call, unreadCount),
         ]);
         const webResult = webPushResult.status === "fulfilled" ? webPushResult.value : { total: 0, sent: 0, failed: 0 };
         const expoResult = expoPushResult.status === "fulfilled" ? expoPushResult.value : { total: 0, sent: 0, failed: 0 };
         const nativeEndResult = nativeCallEndResult.status === "fulfilled" ? nativeCallEndResult.value : { total: 0, sent: 0, failed: 0 };
+        const nativeMissed = nativeMissedResult.status === "fulfilled" ? nativeMissedResult.value : { total: 0, sent: 0, failed: 0 };
         return {
-            total: webResult.total + expoResult.total + nativeEndResult.total,
-            sent: webResult.sent + expoResult.sent + nativeEndResult.sent,
-            failed: webResult.failed + expoResult.failed + nativeEndResult.failed,
+            total: webResult.total + expoResult.total + nativeEndResult.total + nativeMissed.total,
+            sent: webResult.sent + expoResult.sent + nativeEndResult.sent + nativeMissed.sent,
+            failed: webResult.failed + expoResult.failed + nativeEndResult.failed + nativeMissed.failed,
         };
     }
 

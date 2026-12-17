@@ -9,6 +9,8 @@ import {
 import {
   getCallingContacts,
   getCallHistory,
+  getMissedCallUnreadCount,
+  markMissedCallsRead,
   getPendingIncomingCall,
   getCurrentActiveCall,
   getCallById,
@@ -82,6 +84,16 @@ router.get(
   "/history",
   validateQuery(callHistoryQuerySchema),
   getCallHistory
+);
+
+router.get(
+  "/missed/unread-count",
+  getMissedCallUnreadCount
+);
+
+router.post(
+  "/missed/read",
+  markMissedCallsRead
 );
 
 // ============================================

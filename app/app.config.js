@@ -27,6 +27,13 @@ module.exports = ({ config }) => {
   const iosBundleId = appConfig.ios?.bundleIdentifier || process.env.IOS_BUNDLE_ID || config.ios?.bundleIdentifier || "com.anonymous.buddy";
   const googleServicesPath = path.join(__dirname, "google-services.json");
 
+  if (!projectId && !appConfig.extra?.eas?.projectId) {
+    console.warn("EXPO_PUBLIC_EAS_PROJECT_ID is missing; Expo remote push fallback cannot register tokens.");
+  }
+  if (!fs.existsSync(googleServicesPath)) {
+    console.warn("app/google-services.json is missing; Android native incoming-call push cannot register an FCM token.");
+  }
+
   if (mapsApiKey) {
     plugins.push([
       "react-native-maps",
