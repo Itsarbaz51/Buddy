@@ -150,7 +150,7 @@ export const publicCompanionQuerySchema = z.object({
 });
 
 export const publicCompanionIdSchema = z.object({
-  id: z.string().uuid("Invalid companion ID"),
+  id: z.string().trim().min(1, "Invalid companion ID").max(191),
 });
 
 export const validateParams = (schema) => (req, res, next) => {

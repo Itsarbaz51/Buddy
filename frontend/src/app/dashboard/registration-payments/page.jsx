@@ -1,7 +1,8 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import {
   CreditCard,
   CheckCircle2,
@@ -21,6 +22,8 @@ import {
 import {
   useRegistrationPayments,
   useRegistrationPaymentById,
+  useRegistrationPaymentSettings,
+  useUpdateRegistrationPaymentSettings,
 } from "@/hooks/useRegistrationPayment";
 
 export default function RegistrationPaymentsPage() {
@@ -28,6 +31,38 @@ export default function RegistrationPaymentsPage() {
   const [limit] = useState(10);
   const [status, setStatus] = useState("");
   const [selectedPaymentId, setSelectedPaymentId] = useState("");
+  const [paymentSettings, setPaymentSettings] = useState({
+    enabled: false,
+    MALE: "10",
+    FEMALE: "10",
+    OTHER: "10",
+    PREFER_NOT_TO_SAY: "10",
+  });
+
+  const {
+    data: settingsResponse,
+    isLoading: isSettingsLoading,
+    refetch: refetchSettings,
+  } = useRegistrationPaymentSettings(true);
+
+  const updateSettings = useUpdateRegistrationPaymentSettings();
+
+  useEffect(() => {
+    const payload = settingsResponse?.data ?? settingsResponse;
+    if (!payload) return;
+    const amounts = payload.amounts;
+    // Synchronize server query data into the editable settings form.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPaymentSettings({
+      enabled: Boolean(payload.enabled),
+      MALE: String((amounts?.MALE ?? payload.maleAmount ?? 1000) / 100),
+      FEMALE: String((amounts?.FEMALE ?? payload.femaleAmount ?? 1000) / 100),
+      OTHER: String((amounts?.OTHER ?? payload.otherAmount ?? 1000) / 100),
+      PREFER_NOT_TO_SAY: String(
+        (amounts?.PREFER_NOT_TO_SAY ?? payload.preferNotToSayAmount ?? 1000) / 100
+      ),
+    });
+  }, [settingsResponse]);
 
   // Fetch registration payments
   const {
@@ -169,6 +204,82 @@ const selectedPayment =
             className={isFetching ? "animate-spin" : ""}
           />
           Refresh
+        </button>
+      </div>
+
+      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900">Registration payment control</h2>
+            <p className="mt-1 text-sm text-gray-500">
+              When disabled, users can create their ID without payment.
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-3 text-sm font-medium text-gray-700">
+            <input
+              type="checkbox"
+              checked={paymentSettings.enabled}
+              onChange={(event) =>
+                setPaymentSettings((current) => ({
+                  ...current,
+                  enabled: event.target.checked,
+                }))
+              }
+              className="h-5 w-5 accent-blue-600"
+            />
+            Payment required
+          </label>
+        </div>
+
+        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ["MALE", "Male"],
+            ["FEMALE", "Female"],
+            ["OTHER", "Other"],
+            ["PREFER_NOT_TO_SAY", "Prefer not to say"],
+          ].map(([key, label]) => (
+            <label key={key} className="text-sm font-medium text-gray-700">
+              {label} amount (₹)
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                value={paymentSettings[key]}
+                onChange={(event) =>
+                  setPaymentSettings((current) => ({
+                    ...current,
+                    [key]: event.target.value,
+                  }))
+                }
+                className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2"
+              />
+            </label>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          disabled={isSettingsLoading || updateSettings.isPending}
+          onClick={async () => {
+            const rupeesToPaise = (value) =>
+              Math.round(Number(value) * 100);
+            try {
+              await updateSettings.mutateAsync({
+                enabled: paymentSettings.enabled,
+                maleAmount: rupeesToPaise(paymentSettings.MALE),
+                femaleAmount: rupeesToPaise(paymentSettings.FEMALE),
+                otherAmount: rupeesToPaise(paymentSettings.OTHER),
+                preferNotToSayAmount: rupeesToPaise(paymentSettings.PREFER_NOT_TO_SAY),
+              });
+              toast.success("Registration payment settings saved.");
+              refetchSettings();
+            } catch (error) {
+              toast.error(error?.response?.data?.message || "Unable to save settings.");
+            }
+          }}
+          className="mt-5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        >
+          Save settings
         </button>
       </div>
 

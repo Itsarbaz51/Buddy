@@ -237,7 +237,12 @@ export default function CompanionDetailPage() {
     isLoading,
     isError,
     refetch,
-  } = usePublicCompanionById(id);
+  } = usePublicCompanionById(id, {
+    enabled:
+      Boolean(id) &&
+      id !== "undefined" &&
+      id !== "null",
+  });
 
   const {
     mutate: createBooking,
@@ -363,6 +368,18 @@ export default function CompanionDetailPage() {
     setSubscriptionReason("");
 
     try {
+      const settingResponse = await apiClient.get(
+        "/plans/subscription-setting"
+      );
+      const settingRequired =
+        settingResponse?.data?.data?.required === true;
+
+      if (!settingRequired) {
+        setShowSubscriptionModal(false);
+        setShowBookingForm(true);
+        return;
+      }
+
       const { data: response } = await apiClient.get(
         "/subscriptions/check-booking"
       );
@@ -749,7 +766,11 @@ export default function CompanionDetailPage() {
   // LOADING STATE
   // ==========================================
 
-  if (isLoading) {
+  if (
+    isLoading &&
+    id !== "undefined" &&
+    id !== "null"
+  ) {
     return <ProfileSkeleton />;
   }
 
@@ -757,7 +778,12 @@ export default function CompanionDetailPage() {
   // ERROR STATE
   // ==========================================
 
-  if (isError || !companion) {
+  if (
+    isError ||
+    !companion ||
+    id === "undefined" ||
+    id === "null"
+  ) {
     return (
       <main className="bg-[#F6F8FC] px-4 py-16">
         <div className="mx-auto max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">

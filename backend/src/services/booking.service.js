@@ -257,6 +257,11 @@ export const createBooking = async (
         // CHECK ACTIVE SUBSCRIPTION
         // ====================================
 
+        const subscriptionSetting =
+          await tx.subscriptionSetting.findUnique({
+            where: { id: "default" },
+          });
+
         const subscription =
           await tx.subscription.findFirst({
             where: {
@@ -274,7 +279,13 @@ export const createBooking = async (
             },
           });
 
-        if (!subscription) {
+        const subscriptionIsRequired =
+          subscriptionSetting?.required === true;
+
+        if (
+          subscriptionIsRequired &&
+          !subscription
+        ) {
           throw createError(
             "Active subscription required. Please purchase a subscription plan to create a booking.",
             403
@@ -286,6 +297,8 @@ export const createBooking = async (
         // ====================================
 
         if (
+          subscriptionIsRequired &&
+          subscription &&
           subscription.bookingLimit !== null &&
           subscription.usedBookings >=
           subscription.bookingLimit

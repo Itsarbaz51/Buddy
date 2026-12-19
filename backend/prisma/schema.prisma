@@ -173,44 +173,6 @@ model User {
   refreshTokens RefreshToken[]
 }
 
-model PendingCustomerRegistration {
-  id String @id @default(uuid())
-
-  firstName    String
-  lastName     String
-  email        String @unique
-  mobileNumber String @unique
-  passwordHash String
-
-  dateOfBirth DateTime @db.Date
-  gender      Gender
-  latitude    Decimal  @db.Decimal(10, 7)
-  longitude   Decimal  @db.Decimal(10, 7)
-  state       String
-  city        String
-
-  // Customer Photos
-  profilePhoto  String?
-  galleryPhotos Json?
-
-  // Identity Verification
-  verificationSelfieKey String?
-
-  otpHash       String
-  expiresAt     DateTime
-  attempts      Int      @default(0)
-  lastOtpSentAt DateTime @default(now())
-
-  otpVerifiedAt DateTime?
-
-  registrationPayments RegistrationPayment[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([expiresAt])
-}
-
 model IndianState {
   id     Int          @id @default(autoincrement())
   name   String       @unique @db.VarChar(100)
@@ -376,12 +338,22 @@ model RegistrationPayment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  pendingRegistration PendingCustomerRegistration? @relation(fields: [pendingRegistrationId], references: [id], onDelete: SetNull)
-
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([pendingRegistrationId, status])
   @@index([userId])
+}
+
+model RegistrationPaymentSetting {
+  id                  String   @id @default("default")
+  enabled             Boolean  @default(false)
+  maleAmount          Int      @default(1000)
+  femaleAmount        Int      @default(1000)
+  otherAmount         Int      @default(1000)
+  preferNotToSayAmount Int     @default(1000)
+  currency            String   @default("INR")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 }
 
 model Call {
@@ -495,6 +467,8 @@ model Plan {
 
   features Json?
 
+  targetGenders Json?
+
   isActive  Boolean @default(true)
   isPopular Boolean @default(false)
 
@@ -510,6 +484,13 @@ model Plan {
   updatedAt DateTime @updatedAt
 
   @@index([isActive, sortOrder])
+}
+
+model SubscriptionSetting {
+  id        String   @id @default("default")
+  required  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model Subscription {

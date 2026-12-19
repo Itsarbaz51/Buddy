@@ -1763,6 +1763,18 @@ export const cancelSubscription = async (
 
 export const checkSubscriptionBookingPermission =
   async (userId) => {
+    const setting = await prisma.subscriptionSetting.findUnique({
+      where: { id: "default" },
+    });
+
+    if (!setting?.required) {
+      return {
+        allowed: true,
+        reason: null,
+        subscription: null,
+      };
+    }
+
     const subscription =
       await getMySubscription(userId);
 
@@ -1814,6 +1826,14 @@ export const consumeBookingUsage = async (
       "Booking transaction is required",
       500
     );
+  }
+
+  const setting = await tx.subscriptionSetting.findUnique({
+    where: { id: "default" },
+  });
+
+  if (!setting?.required) {
+    return null;
   }
 
   const now = new Date();

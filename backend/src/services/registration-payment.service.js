@@ -3,9 +3,70 @@ import crypto from "crypto";
 
 import { prisma } from "../config/db.js";
 import razorpay from "../config/razorpay.js";
+import {
+    getRegistrationSessionById,
+    deleteRegistrationSession,
+} from "./registration-session.service.js";
 
-const REGISTRATION_AMOUNT = 1000; // ₹10 in paise
 const REGISTRATION_CURRENCY = "INR";
+const DEFAULT_SETTINGS = {
+    enabled: false,
+    maleAmount: 1000,
+    femaleAmount: 1000,
+    otherAmount: 1000,
+    preferNotToSayAmount: 1000,
+    currency: REGISTRATION_CURRENCY,
+};
+
+const genderAmountField = (gender) => {
+    if (gender === "MALE") return "maleAmount";
+    if (gender === "FEMALE") return "femaleAmount";
+    if (gender === "PREFER_NOT_TO_SAY") return "preferNotToSayAmount";
+    return "otherAmount";
+};
+
+export const getRegistrationPaymentSettings = async () => {
+    return prisma.registrationPaymentSetting.upsert({
+        where: { id: "default" },
+        update: {},
+        create: { id: "default", ...DEFAULT_SETTINGS },
+    });
+};
+
+export const getPublicRegistrationPaymentSettings = async () => {
+    const settings = await getRegistrationPaymentSettings();
+    return {
+        enabled: settings.enabled,
+        currency: settings.currency,
+        amounts: {
+            MALE: settings.maleAmount,
+            FEMALE: settings.femaleAmount,
+            OTHER: settings.otherAmount,
+            PREFER_NOT_TO_SAY: settings.preferNotToSayAmount,
+        },
+    };
+};
+
+export const updateRegistrationPaymentSettings = async (input) => {
+    const settings = await prisma.registrationPaymentSetting.upsert({
+        where: { id: "default" },
+        update: input,
+        create: { id: "default", ...DEFAULT_SETTINGS, ...input },
+    });
+
+    return getPublicRegistrationPaymentSettingsFromRow(settings);
+};
+
+const getPublicRegistrationPaymentSettingsFromRow = (settings) => ({
+    enabled: settings.enabled,
+    currency: settings.currency,
+    amounts: {
+        MALE: settings.maleAmount,
+        FEMALE: settings.femaleAmount,
+        OTHER: settings.otherAmount,
+        PREFER_NOT_TO_SAY: settings.preferNotToSayAmount,
+    },
+});
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -50,22 +111,23 @@ const findExistingUser = async (email, mobileNumber) => {
     });
 };
 
-const registrationPaymentRequired = () =>
-    process.env.REGISTRATION_PAYMENT_REQUIRED !== "false";
+const registrationPaymentRequired = async () =>
+    (await getRegistrationPaymentSettings()).enabled;
+
+const getRegistrationAmount = async (gender) =>
+    (await getRegistrationPaymentSettings())[genderAmountField(gender)];
 
 export const completeRegistrationWithoutPayment = async ({
     pendingRegistrationId,
 }) => {
-    if (registrationPaymentRequired()) {
+    if (await registrationPaymentRequired()) {
         throw createError(
             "Registration payment is required",
             409
         );
     }
 
-    const pending = await prisma.pendingCustomerRegistration.findUnique({
-        where: { id: pendingRegistrationId },
-    });
+    const pending = getRegistrationSessionById(pendingRegistrationId);
 
     if (!pending) {
         throw createError(
@@ -128,9 +190,7 @@ export const completeRegistrationWithoutPayment = async ({
                 select: publicUserSelect,
             });
 
-            await tx.pendingCustomerRegistration.delete({
-                where: { id: pending.id },
-            });
+            deleteRegistrationSession(pending.id);
 
             return user;
         });
@@ -156,16 +216,14 @@ export const completeRegistrationWithoutPayment = async ({
 export const createRegistrationOrder = async ({
     pendingRegistrationId,
 }) => {
-    if (!registrationPaymentRequired()) {
+    if (!(await registrationPaymentRequired())) {
         throw createError(
             "Registration payments are temporarily disabled",
             503
         );
     }
 
-    const pending = await prisma.pendingCustomerRegistration.findUnique({
-        where: { id: pendingRegistrationId },
-    });
+    const pending = getRegistrationSessionById(pendingRegistrationId);
 
     if (!pending) {
         throw createError(
@@ -201,10 +259,13 @@ export const createRegistrationOrder = async ({
     }
 
     // Reuse an existing pending order to avoid creating duplicate orders
+    const registrationAmount = await getRegistrationAmount(pending.gender);
+
     const existingPayment = await prisma.registrationPayment.findFirst({
         where: {
             pendingRegistrationId: pending.id,
             status: "PENDING",
+            amount: registrationAmount,
         },
         orderBy: {
             createdAt: "desc",
@@ -226,8 +287,8 @@ export const createRegistrationOrder = async ({
         .slice(0, 20)}_${Date.now().toString().slice(-10)}`;
 
     const order = await razorpay.orders.create({
-        amount: REGISTRATION_AMOUNT,
-        currency: REGISTRATION_CURRENCY,
+        amount: registrationAmount,
+        currency: (await getRegistrationPaymentSettings()).currency,
         receipt,
         notes: {
             pendingRegistrationId: pending.id,
@@ -239,8 +300,8 @@ export const createRegistrationOrder = async ({
     const payment = await prisma.registrationPayment.create({
         data: {
             pendingRegistrationId: pending.id,
-            amount: REGISTRATION_AMOUNT,
-            currency: REGISTRATION_CURRENCY,
+            amount: registrationAmount,
+            currency: (await getRegistrationPaymentSettings()).currency,
             razorpayOrderId: order.id,
             status: "PENDING",
         },
@@ -262,7 +323,7 @@ export const verifyRegistrationPayment = async ({
     razorpay_payment_id,
     razorpay_signature,
 }) => {
-    if (!registrationPaymentRequired()) {
+    if (!(await registrationPaymentRequired())) {
         throw createError(
             "Registration payments are temporarily disabled",
             503
@@ -303,9 +364,7 @@ export const verifyRegistrationPayment = async ({
         );
     }
 
-    const pending = await prisma.pendingCustomerRegistration.findUnique({
-        where: { id: pendingRegistrationId },
-    });
+    const pending = getRegistrationSessionById(pendingRegistrationId);
 
     if (!pending || !pending.otpVerifiedAt) {
         throw createError(
@@ -446,9 +505,7 @@ export const verifyRegistrationPayment = async ({
             }
 
             // Delete pending registration
-            await tx.pendingCustomerRegistration.delete({
-                where: { id: pending.id },
-            });
+            deleteRegistrationSession(pending.id);
 
             return createdUser;
         });

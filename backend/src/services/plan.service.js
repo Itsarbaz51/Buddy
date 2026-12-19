@@ -1,5 +1,24 @@
 import { prisma } from "../config/db.js";
 
+export const getSubscriptionSetting = async () => {
+  return prisma.subscriptionSetting.upsert({
+    where: { id: "default" },
+    update: {},
+    create: { id: "default", required: false },
+  });
+};
+
+export const updateSubscriptionSetting = async (required) => {
+  if (typeof required !== "boolean") {
+    throw createError("required must be a boolean", 400);
+  }
+  return prisma.subscriptionSetting.upsert({
+    where: { id: "default" },
+    update: { required },
+    create: { id: "default", required },
+  });
+};
+
 // ============================================
 // ERROR HELPER
 // ============================================
@@ -38,6 +57,7 @@ export const createPlan = async (payload) => {
         validityDays: payload.validityDays,
         bookingLimit: payload.bookingLimit ?? null,
         features: payload.features || [],
+        targetGenders: payload.targetGenders || [],
         isActive: payload.isActive ?? true,
         isPopular: payload.isPopular ?? false,
         sortOrder: payload.sortOrder ?? 0,
@@ -62,7 +82,7 @@ export const createPlan = async (payload) => {
 // GET ACTIVE PLANS — PUBLIC / CUSTOMER
 // ============================================
 
-export const getActivePlans = async () => {
+export const getActivePlans = async (gender) => {
   const plans = await prisma.plan.findMany({
     where: {
       isActive: true,
@@ -78,7 +98,14 @@ export const getActivePlans = async () => {
     ],
   });
 
-  return plans;
+  if (!gender) return plans;
+
+  return plans.filter((plan) => {
+    const targetGenders = Array.isArray(plan.targetGenders)
+      ? plan.targetGenders
+      : [];
+    return targetGenders.length === 0 || targetGenders.includes(gender);
+  });
 };
 
 // ============================================
@@ -261,6 +288,7 @@ export const updatePlan = async (planId, payload) => {
     "validityDays",
     "bookingLimit",
     "features",
+    "targetGenders",
     "isActive",
     "isPopular",
     "sortOrder",

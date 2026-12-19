@@ -14,6 +14,34 @@ export const REGISTRATION_PAYMENT_ENDPOINTS = {
   verifyPayment: "/registration-payments/verify",
   getAll: "/registration-payments",
   getById: (id) => `/registration-payments/${id}`,
+  publicSettings: "/registration-payments/settings",
+  adminSettings: "/registration-payments/admin/settings",
+};
+
+export const useRegistrationPaymentSettings = (admin = false) => {
+  return useQuery({
+    queryKey: ["registration-payment-settings", admin ? "admin" : "public"],
+    queryFn: async () => {
+      const { data } = await apiClient.get(
+        admin
+          ? REGISTRATION_PAYMENT_ENDPOINTS.adminSettings
+          : REGISTRATION_PAYMENT_ENDPOINTS.publicSettings
+      );
+      return data;
+    },
+  });
+};
+
+export const useUpdateRegistrationPaymentSettings = () => {
+  return useMutation({
+    mutationFn: async (payload) => {
+      const { data } = await apiClient.patch(
+        REGISTRATION_PAYMENT_ENDPOINTS.adminSettings,
+        payload
+      );
+      return data;
+    },
+  });
 };
 
 // ============================================

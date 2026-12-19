@@ -5,12 +5,23 @@ import imagekit from "../config/imagekit.js";
 import { sendEmail } from "../config/mailer.js";
 
 import { compareOtp } from "../utils/generateOtp.js";
+import {
+  createRegistrationSession,
+  getRegistrationSessionByEmail,
+  getRegistrationSessionByMobile,
+  updateRegistrationSession,
+  deleteRegistrationSessionsByEmail,
+  deleteRegistrationSession,
+} from "./registration-session.service.js";
 
 import {
   createRegistrationOtp,
   sendRegistrationOtp,
 } from "./otp.service.js";
-import { completeRegistrationWithoutPayment } from "./registration-payment.service.js";
+import {
+  completeRegistrationWithoutPayment,
+  getRegistrationPaymentSettings,
+} from "./registration-payment.service.js";
 
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
@@ -200,9 +211,7 @@ const checkExistingCustomer = async (email, mobileNumber) => {
 };
 
 const getPendingRegistration = async (email) => {
-  const pending = await prisma.pendingCustomerRegistration.findUnique({
-    where: { email },
-  });
+  const pending = getRegistrationSessionByEmail(email);
 
   if (!pending) {
     throw createError(
@@ -226,14 +235,9 @@ export const registerCustomer = async (data) => {
 
   await checkExistingCustomer(email, mobileNumber);
 
-  const existingPending = await prisma.pendingCustomerRegistration.findFirst({
-    where: {
-      OR: [
-        { email },
-        { mobileNumber },
-      ],
-    },
-  });
+  const existingPending =
+    getRegistrationSessionByEmail(email) ||
+    getRegistrationSessionByMobile(mobileNumber);
 
   if (
     existingPending &&
@@ -275,16 +279,10 @@ export const registerCustomer = async (data) => {
     lastOtpSentAt: new Date(),
   };
 
-  if (existingPending) {
-    await prisma.pendingCustomerRegistration.update({
-      where: { id: existingPending.id },
-      data: pendingData,
-    });
-  } else {
-    await prisma.pendingCustomerRegistration.create({
-      data: pendingData,
-    });
-  }
+  const pending =
+    existingPending
+      ? updateRegistrationSession(existingPending.id, pendingData)
+      : createRegistrationSession(pendingData);
 
   try {
     await sendRegistrationOtp({
@@ -295,12 +293,7 @@ export const registerCustomer = async (data) => {
   } catch (error) {
     console.error("Registration Email Error:", error);
 
-    await prisma.pendingCustomerRegistration.deleteMany({
-      where: {
-        email,
-        otpHash: otpData.otpHash,
-      },
-    });
+    deleteRegistrationSession(pending.id);
 
     throw createError(
       "Unable to send verification email. Please check SMTP configuration",
@@ -318,8 +311,14 @@ export const registerCustomer = async (data) => {
 
 export const verifyRegistrationOtp = async ({ email, otp }) => {
   const pending = await getPendingRegistration(email);
-  const registrationPaymentRequired =
-    process.env.REGISTRATION_PAYMENT_REQUIRED !== "false";
+  const paymentSettings = await getRegistrationPaymentSettings();
+  const registrationPaymentRequired = paymentSettings.enabled;
+
+  const amountField =
+    pending.gender === "MALE" ? "maleAmount"
+      : pending.gender === "FEMALE" ? "femaleAmount"
+        : pending.gender === "PREFER_NOT_TO_SAY" ? "preferNotToSayAmount"
+          : "otherAmount";
 
   // Return the existing verified registration
   if (pending.otpVerifiedAt) {
@@ -339,15 +338,13 @@ export const verifyRegistrationOtp = async ({ email, otp }) => {
       email: pending.email,
       otpVerified: true,
       paymentRequired: true,
-      amount: 10,
-      currency: "INR",
+      amount: paymentSettings[amountField],
+      currency: paymentSettings.currency,
     };
   }
 
   if (pending.expiresAt <= new Date()) {
-    await prisma.pendingCustomerRegistration.delete({
-      where: { id: pending.id },
-    });
+    deleteRegistrationSession(pending.id);
 
     throw createError(
       "OTP has expired. Please register again",
@@ -365,14 +362,8 @@ export const verifyRegistrationOtp = async ({ email, otp }) => {
   const isValidOtp = compareOtp(otp, pending.otpHash);
 
   if (!isValidOtp) {
-    const updated = await prisma.pendingCustomerRegistration.update({
-      where: { id: pending.id },
-      data: {
-        attempts: { increment: 1 },
-      },
-      select: {
-        attempts: true,
-      },
+    const updated = updateRegistrationSession(pending.id, {
+      attempts: pending.attempts + 1,
     });
 
     if (updated.attempts >= OTP_MAX_ATTEMPTS) {
@@ -395,18 +386,9 @@ export const verifyRegistrationOtp = async ({ email, otp }) => {
     pending.mobileNumber
   );
 
-  const verifiedRegistration =
-    await prisma.pendingCustomerRegistration.update({
-      where: { id: pending.id },
-      data: {
-        otpVerifiedAt: new Date(),
-      },
-      select: {
-        id: true,
-        email: true,
-        otpVerifiedAt: true,
-      },
-    });
+  const verifiedRegistration = updateRegistrationSession(pending.id, {
+    otpVerifiedAt: new Date(),
+  });
 
   if (!registrationPaymentRequired) {
     return {
@@ -424,8 +406,8 @@ export const verifyRegistrationOtp = async ({ email, otp }) => {
     email: verifiedRegistration.email,
     otpVerified: true,
     paymentRequired: true,
-    amount: 10,
-    currency: "INR",
+    amount: paymentSettings[amountField],
+    currency: paymentSettings.currency,
   };
 };
 
@@ -455,15 +437,12 @@ export const resendRegistrationOtp = async ({ email }) => {
 
   const otpData = createRegistrationOtp();
 
-  await prisma.pendingCustomerRegistration.update({
-    where: { id: pending.id },
-    data: {
-      otpHash: otpData.otpHash,
-      expiresAt: otpData.expiresAt,
-      attempts: 0,
-      lastOtpSentAt: new Date(),
-      otpVerifiedAt: null,
-    },
+  updateRegistrationSession(pending.id, {
+    otpHash: otpData.otpHash,
+    expiresAt: otpData.expiresAt,
+    attempts: 0,
+    lastOtpSentAt: new Date(),
+    otpVerifiedAt: null,
   });
 
   try {

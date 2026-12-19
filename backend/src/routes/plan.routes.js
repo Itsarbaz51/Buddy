@@ -9,6 +9,8 @@ import {
   updatePlan,
   updatePlanStatus,
   deletePlan,
+  getSubscriptionSetting,
+  updateSubscriptionSetting,
 } from "../controllers/plan.controller.js";
 
 // Correct default import
@@ -55,6 +57,20 @@ const superAdminOnly = (req, res, next) => {
 // ============================================
 // ADMIN ROUTES
 // ============================================
+
+router.get(
+  "/admin/subscription-setting",
+  authMiddleware,
+  superAdminOnly,
+  getSubscriptionSetting
+);
+
+router.patch(
+  "/admin/subscription-setting",
+  authMiddleware,
+  superAdminOnly,
+  updateSubscriptionSetting
+);
 
 // Create plan
 router.post(
@@ -115,6 +131,11 @@ router.delete(
 // ============================================
 // PUBLIC ROUTES
 // ============================================
+
+router.get(
+  "/subscription-setting",
+  getSubscriptionSetting
+);
 
 // Get all active plans
 router.get(

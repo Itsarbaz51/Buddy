@@ -34,9 +34,11 @@ import {
   TicketPercent,
   X,
   Copy,
+  Ticket,
 } from "lucide-react";
 
 import { useActivePlans } from "@/hooks/usePlan";
+import { useAuth } from "@/hooks/useAuth";
 
 import {
   useAvailableCoupons,
@@ -1398,7 +1400,7 @@ function AvailablePlanCard({
             {plan.isPopular ? (
               <Crown size={27} />
             ) : (
-              <Sparkles size={27} />
+              <Ticket size={27} />
             )}
 
           </div>
@@ -2035,7 +2037,8 @@ export default function MySubscriptionPage() {
   // GET ACTIVE PLANS
   // ==========================================
 
-  const plansQuery = useActivePlans();
+  const { user } = useAuth();
+  const plansQuery = useActivePlans({ gender: user?.gender });
 
   // ==========================================
   // GET MY ACTIVE SUBSCRIPTION

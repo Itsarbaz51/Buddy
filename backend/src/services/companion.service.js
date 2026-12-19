@@ -61,6 +61,11 @@ const checkCustomer = async (userId) => {
 
 // Check active subscription
 const checkActiveSubscription = async (userId) => {
+  const setting = await prisma.subscriptionSetting.findUnique({
+    where: { id: "default" },
+  });
+  if (!setting?.required) return null;
+
   const subscription = await prisma.subscription.findFirst({
     where: {
       userId,
@@ -577,8 +582,11 @@ export const getPublicCompanionProfileById = async (
 ) => {
   const profile = await prisma.companionProfile.findFirst({
     where: {
-      id,
       status: "APPROVED",
+      OR: [
+        { id },
+        { userId: id },
+      ],
 
       ...(currentUserId && {
         userId: {

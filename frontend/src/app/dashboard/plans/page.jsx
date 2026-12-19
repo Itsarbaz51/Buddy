@@ -42,6 +42,8 @@ import {
   useUpdatePlan,
   useUpdatePlanStatus,
   useDeletePlan,
+  useSubscriptionSetting,
+  useUpdateSubscriptionSetting,
 } from "@/hooks/usePlan";
 
 // ============================================
@@ -56,6 +58,7 @@ const INITIAL_FORM = {
   bookingLimit: "",
   unlimitedBookings: false,
   features: [""],
+  targetGenders: [],
   isActive: true,
   isPopular: false,
   sortOrder: 0,
@@ -660,6 +663,10 @@ function PlanForm({
           ? [...features]
           : [""],
 
+      targetGenders: Array.isArray(initialPlan.targetGenders)
+        ? initialPlan.targetGenders
+        : [],
+
       isActive: initialPlan.isActive,
 
       isPopular: initialPlan.isPopular,
@@ -814,6 +821,8 @@ function PlanForm({
         : bookingLimit,
 
       features,
+
+      targetGenders: form.targetGenders,
 
       isActive: form.isActive,
 
@@ -991,6 +1000,37 @@ function PlanForm({
               />
             </div>
           )}
+        </div>
+
+        <div className="border-t border-slate-100 pt-5">
+          <h3 className="mb-3 text-sm font-bold text-slate-900">Show for genders</h3>
+          <p className="mb-3 text-xs text-slate-500">
+            Select none to show this plan to all genders.
+          </p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              ["MALE", "Male"],
+              ["FEMALE", "Female"],
+              ["OTHER", "Other"],
+              ["PREFER_NOT_TO_SAY", "Prefer not to say"],
+            ].map(([value, label]) => (
+              <label key={value} className="flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={form.targetGenders.includes(value)}
+                  onChange={(event) =>
+                    updateField(
+                      "targetGenders",
+                      event.target.checked
+                        ? [...form.targetGenders, value]
+                        : form.targetGenders.filter((item) => item !== value)
+                    )
+                  }
+                />
+                {label}
+              </label>
+            ))}
+          </div>
         </div>
 
         {/* Features */}
@@ -1478,6 +1518,11 @@ export default function PlanManagementPage() {
 
   const [limit, setLimit] = useState(9);
 
+  const subscriptionSettingQuery =
+    useSubscriptionSetting();
+  const updateSubscriptionSettingMutation =
+    useUpdateSubscriptionSetting();
+
   const [showCreateModal, setShowCreateModal] =
     useState(false);
 
@@ -1948,6 +1993,44 @@ export default function PlanManagementPage() {
                 Create, manage and customize customer
                 subscription plans from one place.
               </p>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-white">
+              <div>
+                <p className="text-sm font-semibold">Subscription required</p>
+                <p className="text-xs text-indigo-200">
+                  {(subscriptionSettingQuery.data?.data?.required ?? false)
+                    ? "Users need an active plan"
+                    : "Subscription is optional"}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={subscriptionSettingQuery.isLoading || updateSubscriptionSettingMutation.isPending}
+                onClick={async () => {
+                  const current =
+                    subscriptionSettingQuery.data?.data?.required ?? false;
+                  try {
+                    await updateSubscriptionSettingMutation.mutateAsync(!current);
+                    toast.success("Subscription requirement updated");
+                  } catch (error) {
+                    toast.error(getErrorMessage(error));
+                  }
+                }}
+                className={`relative h-7 w-12 rounded-full transition ${
+                  (subscriptionSettingQuery.data?.data?.required ?? false)
+                    ? "bg-emerald-500"
+                    : "bg-slate-400"
+                }`}
+              >
+                <span
+                  className={`absolute top-1 h-5 w-5 rounded-full bg-white transition ${
+                    (subscriptionSettingQuery.data?.data?.required ?? false)
+                      ? "left-6"
+                      : "left-1"
+                  }`}
+                />
+              </button>
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row">

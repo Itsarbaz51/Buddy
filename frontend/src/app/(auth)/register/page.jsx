@@ -19,6 +19,10 @@ import {
   useVerifyEmailOtp,
   useResendEmailOtp,
 } from "@/hooks/useAuth";
+import {
+  useCreateRegistrationOrder,
+  useVerifyRegistrationPayment,
+} from "@/hooks/useRegistrationPayment";
 
 import {
   useIndianCities,
@@ -37,6 +41,19 @@ const ALLOWED_IMAGE_TYPES = [
   "image/png",
   "image/webp",
 ];
+
+const loadRazorpayScript = () =>
+  new Promise((resolve, reject) => {
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => reject(new Error("Unable to load Razorpay."));
+    document.body.appendChild(script);
+  });
 
 const INITIAL_FORM_DATA = {
   firstName: "",
@@ -1013,6 +1030,11 @@ export default function RegisterPage() {
     isPending: isResendingOtp,
   } = useResendEmailOtp();
 
+  const { mutateAsync: createRegistrationOrder } =
+    useCreateRegistrationOrder();
+  const { mutateAsync: verifyRegistrationPayment } =
+    useVerifyRegistrationPayment();
+
   // ==================== DERIVED VALUES ====================
 
   const galleryCount = galleryPhotoFiles.length;
@@ -1887,18 +1909,56 @@ export default function RegisterPage() {
         );
       }
 
-      const data = response?.data || {};
-
-      // Registration payment must be disabled on backend.
+      let data = response?.data || {};
 
       if (
         data.paymentRequired === true ||
         data.registrationPaymentRequired === true ||
         data.paymentStatus === "PENDING"
       ) {
-        throw new Error(
-          "Registration payment is still enabled on the backend. Please contact support."
-        );
+        const orderResponse = await createRegistrationOrder({
+          pendingRegistrationId: data.pendingRegistrationId,
+        });
+        const order =
+          orderResponse?.data?.data ||
+          orderResponse?.data ||
+          orderResponse;
+
+        await loadRazorpayScript();
+        const paymentResponse = await new Promise((resolve, reject) => {
+          const checkout = new window.Razorpay({
+            key: order.keyId,
+            amount: order.amount,
+            currency: order.currency,
+            order_id: order.orderId,
+            name: "Buddy Registration",
+            description: "Customer registration payment",
+            handler: async (razorpayResponse) => {
+              try {
+                const verified = await verifyRegistrationPayment({
+                  pendingRegistrationId: data.pendingRegistrationId,
+                  razorpay_order_id: razorpayResponse.razorpay_order_id,
+                  razorpay_payment_id: razorpayResponse.razorpay_payment_id,
+                  razorpay_signature: razorpayResponse.razorpay_signature,
+                });
+                resolve(verified);
+              } catch (error) {
+                reject(error);
+              }
+            },
+            modal: {
+              ondismiss: () =>
+                reject(new Error("Registration payment was cancelled.")),
+            },
+          });
+          checkout.open();
+        });
+
+        data =
+          paymentResponse?.data?.data ||
+          paymentResponse?.data ||
+          paymentResponse ||
+          {};
       }
 
       const user =

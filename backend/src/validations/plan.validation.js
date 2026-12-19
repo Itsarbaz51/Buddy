@@ -46,6 +46,10 @@ const planFields = {
     .max(30)
     .default([]),
 
+  targetGenders: z
+    .array(z.enum(["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"]))
+    .default([]),
+
   isActive: z.boolean().default(true),
 
   isPopular: z.boolean().default(false),

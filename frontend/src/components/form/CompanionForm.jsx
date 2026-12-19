@@ -547,6 +547,20 @@ export default function CompanionForm() {
   // ============================================
 
   const checkActiveSubscription = async () => {
+    try {
+      const settingResponse = await apiClient.get(
+        "/plans/subscription-setting"
+      );
+      const setting =
+        settingResponse?.data?.data;
+
+      if (!setting?.required) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+
     setIsCheckingSubscription(true);
 
     try {

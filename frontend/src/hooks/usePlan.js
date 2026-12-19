@@ -62,8 +62,10 @@ const buildQueryString = (params = {}) => {
 
 // Get all active plans
 
-const getActivePlans = async () => {
-  const { data } = await apiClient.get("/plans");
+const getActivePlans = async (gender) => {
+  const { data } = await apiClient.get("/plans", {
+    params: gender ? { gender } : undefined,
+  });
 
   return data;
 };
@@ -159,10 +161,11 @@ const deletePlan = async (id) => {
 // Get all active plans
 
 export const useActivePlans = (options = {}) => {
+  const { gender, ...queryOptions } = options;
   return useQuery({
-    queryKey: PLAN_QUERY_KEYS.activePlans(),
+    queryKey: [...PLAN_QUERY_KEYS.activePlans(), gender],
 
-    queryFn: getActivePlans,
+    queryFn: () => getActivePlans(gender),
 
     staleTime: 60 * 1000,
 
@@ -170,7 +173,7 @@ export const useActivePlans = (options = {}) => {
 
     refetchOnReconnect: true,
 
-    ...options,
+    ...queryOptions,
   });
 };
 
@@ -318,5 +321,34 @@ export const useDeletePlan = () => {
         queryKey: PLAN_QUERY_KEYS.all,
       });
     },
+  });
+};
+
+export const useSubscriptionSetting = () => {
+  return useQuery({
+    queryKey: ["subscription-setting"],
+    queryFn: async () => {
+      const { data } = await apiClient.get(
+        "/plans/admin/subscription-setting"
+      );
+      return data;
+    },
+  });
+};
+
+export const useUpdateSubscriptionSetting = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (required) => {
+      const { data } = await apiClient.patch(
+        "/plans/admin/subscription-setting",
+        { required }
+      );
+      return data;
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: ["subscription-setting"],
+      }),
   });
 };

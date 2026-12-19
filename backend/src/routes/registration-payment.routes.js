@@ -6,7 +6,10 @@ import {
   verifyRegistrationPayment,
   getAllRegistrationPayments,
   getRegistrationPaymentById,
+  getRegistrationPaymentSettings,
+  updateRegistrationPaymentSettings,
 } from "../controllers/registration-payment.controller.js";
+import authMiddleware from "../middleware/auth.middleware.js";
 
 import {
   validate,
@@ -19,6 +22,27 @@ import {
 // Import your existing authentication and SUPER_ADMIN middleware here.
 
 const router = Router();
+
+const superAdminOnly = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ success: false, message: "Authentication required" });
+  }
+  if (req.user.role !== "SUPER_ADMIN") {
+    return res.status(403).json({ success: false, message: "Only super admin can access this resource" });
+  }
+  next();
+};
+
+router.get("/settings", getRegistrationPaymentSettings);
+
+router.get("/admin/settings", authMiddleware, superAdminOnly, getRegistrationPaymentSettings);
+
+router.patch(
+  "/admin/settings",
+  authMiddleware,
+  superAdminOnly,
+  updateRegistrationPaymentSettings
+);
 
 // Create Razorpay registration order
 router.post(
@@ -37,8 +61,8 @@ router.post(
 // Get all registration payments
 router.get(
   "/",
-  // authenticate,
-  // authorizeSuperAdmin,
+  authMiddleware,
+  superAdminOnly,
   validate(getAllRegistrationPaymentsSchema),
   getAllRegistrationPayments
 );
@@ -46,8 +70,8 @@ router.get(
 // Get registration payment by ID
 router.get(
   "/:id",
-  // authenticate,
-  // authorizeSuperAdmin,
+  authMiddleware,
+  superAdminOnly,
   validate(getRegistrationPaymentByIdSchema),
   getRegistrationPaymentById
 );

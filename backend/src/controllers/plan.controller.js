@@ -20,6 +20,28 @@ const handleError = (res, error) => {
   });
 };
 
+export const getSubscriptionSetting = async (req, res) => {
+  try {
+    const setting = await PlanService.getSubscriptionSetting();
+    return res.status(200).json({ success: true, data: setting });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const updateSubscriptionSetting = async (req, res) => {
+  try {
+    const setting = await PlanService.updateSubscriptionSetting(req.body.required);
+    return res.status(200).json({
+      success: true,
+      message: "Subscription requirement updated successfully",
+      data: setting,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
 // ============================================
 // CREATE PLAN — ADMIN
 // ============================================
@@ -47,7 +69,7 @@ export const createPlan = async (req, res) => {
 
 export const getActivePlans = async (req, res) => {
   try {
-    const plans = await PlanService.getActivePlans();
+    const plans = await PlanService.getActivePlans(req.query.gender);
 
     return res.status(200).json({
       success: true,

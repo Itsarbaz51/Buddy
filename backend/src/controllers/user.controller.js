@@ -86,7 +86,8 @@ export const verifyRegistrationOtp = async (req, res) => {
   try {
     const result = await UserService.verifyRegistrationOtp(req.body);
     const paymentRequired =
-      process.env.REGISTRATION_PAYMENT_REQUIRED !== "false";
+      result.paymentRequired === true ||
+      result.registrationPaymentRequired === true;
 
     return res.status(200).json({
       success: true,

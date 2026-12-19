@@ -280,7 +280,7 @@ export const usePublicCompanionById = (id, options = {}) => {
       return data;
     },
 
-    enabled: Boolean(id),
+    enabled: Boolean(id && id !== "undefined" && id !== "null"),
     staleTime: 60 * 1000,
     ...options,
   });

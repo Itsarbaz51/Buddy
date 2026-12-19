@@ -1,6 +1,58 @@
 
 import * as RegistrationPaymentService from "../services/registration-payment.service.js";
 
+export const getRegistrationPaymentSettings = async (req, res) => {
+  try {
+    const data = req.user?.role === "SUPER_ADMIN"
+      ? await RegistrationPaymentService.getRegistrationPaymentSettings()
+      : await RegistrationPaymentService.getPublicRegistrationPaymentSettings();
+
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const updateRegistrationPaymentSettings = async (req, res) => {
+  try {
+    const allowed = [
+      "enabled",
+      "maleAmount",
+      "femaleAmount",
+      "otherAmount",
+      "preferNotToSayAmount",
+    ];
+    const input = {};
+    for (const key of allowed) {
+      if (Object.prototype.hasOwnProperty.call(req.body, key)) {
+        input[key] = req.body[key];
+      }
+    }
+    if (
+      typeof input.enabled !== "undefined" &&
+      typeof input.enabled !== "boolean"
+    ) {
+      return res.status(400).json({ success: false, message: "enabled must be a boolean" });
+    }
+    for (const [key, value] of Object.entries(input)) {
+      if (key !== "enabled" && (!Number.isInteger(value) || value < 100)) {
+        return res.status(400).json({
+          success: false,
+          message: `${key} must be an integer of at least 100 paise`,
+        });
+      }
+    }
+    const data = await RegistrationPaymentService.updateRegistrationPaymentSettings(input);
+    return res.status(200).json({
+      success: true,
+      message: "Registration payment settings updated successfully",
+      data,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
 const handleError = (res, error) => {
   console.error("Registration Payment API Error:", error);
 
